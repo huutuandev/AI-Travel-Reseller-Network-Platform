@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Bell, CheckCheck, ChevronDown, UserRound } from "lucide-react"
-import { clearDemoSession, getDemoSession, getDemoSessionSnapshot, ROLE_HOME, subscribeDemoSession, type UserRole } from "@/lib/mock-auth"
+import { clearDemoSession, getDemoSession, getDemoSessionSnapshot, ROLE_HOME, saveDemoSession, subscribeDemoSession, type UserRole } from "@/lib/mock-auth"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { merchantApi, merchantLogout } from "@/lib/merchant/api"
 
 const roleLabels: Record<UserRole, string> = {
   "platform-admin": "Platform Admin",
@@ -37,7 +38,22 @@ export function RoleWorkspace({ role, children }: { role: UserRole | "any"; chil
     if (role !== "any" && session.role !== role) router.replace(ROLE_HOME[session.role])
   }, [role, router, session, sessionSnapshot])
 
-  function logout() {
+  useEffect(() => {
+    if (role !== "tenant" || !session?.accessToken) return
+    let active = true
+    void merchantApi.profile().then((profile) => {
+      if (!active) return
+      const current = getDemoSession()
+      const name = profile.ownerFullName || profile.businessName
+      if (current?.id === session.id && name && current.name !== name) {
+        saveDemoSession({ ...current, name, title: "Merchant administrator" })
+      }
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [role, session?.accessToken, session?.id])
+
+  async function logout() {
+    await merchantLogout()
     clearDemoSession()
     router.replace("/login")
   }
@@ -67,7 +83,7 @@ export function RoleWorkspace({ role, children }: { role: UserRole | "any"; chil
         </DropdownMenuContent>
       </DropdownMenu>
     </div></header>
-    <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-7">{children}<p className="text-center text-xs text-slate-400">Development preview · Mock account · No backend connected</p></div>
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-7">{children}<p className="text-center text-xs text-slate-400">{session.accessToken ? "Connected account · Backend" : "Development preview · Mock account · No backend connected"}</p></div>
   </SidebarInset></SidebarProvider>
 }
 

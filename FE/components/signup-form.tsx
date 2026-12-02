@@ -1,3 +1,4 @@
+import { viText } from "@/lib/ui-text"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -18,27 +19,27 @@ export function SignupForm({
     <form className={cn("flex flex-col gap-6", className)} {...props}>
       <FieldGroup>
         <div className="flex flex-col items-center gap-1 text-center">
-          <h1 className="text-2xl font-bold">Create your account</h1>
+          <h1 className="text-2xl font-bold">{viText("Create your account")}</h1>
           <p className="text-sm text-balance text-muted-foreground">
             Fill in the form below to create your account
           </p>
         </div>
         <Field>
-          <FieldLabel htmlFor="name">Full Name</FieldLabel>
+          <FieldLabel htmlFor="name">{viText("Full Name")}</FieldLabel>
           <Input
             id="name"
             type="text"
-            placeholder="John Doe"
+            placeholder={viText("John Doe")}
             required
             className="bg-background"
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{viText("Email")}</FieldLabel>
           <Input
             id="email"
             type="email"
-            placeholder="m@example.com"
+            placeholder={viText("m@example.com")}
             required
             className="bg-background"
           />
@@ -48,7 +49,7 @@ export function SignupForm({
           </FieldDescription>
         </Field>
         <Field>
-          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <FieldLabel htmlFor="password">{viText("Password")}</FieldLabel>
           <Input
             id="password"
             type="password"
@@ -60,19 +61,19 @@ export function SignupForm({
           </FieldDescription>
         </Field>
         <Field>
-          <FieldLabel htmlFor="confirm-password">Confirm Password</FieldLabel>
+          <FieldLabel htmlFor="confirm-password">{viText("Confirm Password")}</FieldLabel>
           <Input
             id="confirm-password"
             type="password"
             required
             className="bg-background"
           />
-          <FieldDescription>Please confirm your password.</FieldDescription>
+          <FieldDescription>{viText("Please confirm your password.")}</FieldDescription>
         </Field>
         <Field>
-          <Button type="submit">Create Account</Button>
+          <Button type="submit">{viText("Create Account")}</Button>
         </Field>
-        <FieldSeparator>Or continue with</FieldSeparator>
+        <FieldSeparator>{viText("Or continue with")}</FieldSeparator>
         <Field>
           <Button variant="outline" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -84,7 +85,7 @@ export function SignupForm({
             Sign up with GitHub
           </Button>
           <FieldDescription className="px-6 text-center">
-            Already have an account? <a href="#">Sign in</a>
+            Đã có tài khoản? <a href="#">{viText("Sign in")}</a>
           </FieldDescription>
         </Field>
       </FieldGroup>

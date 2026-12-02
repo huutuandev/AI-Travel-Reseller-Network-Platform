@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
@@ -72,7 +73,7 @@ function DialogContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{viText("Close")}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>

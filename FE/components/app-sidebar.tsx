@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { Compass, ExternalLink, LogOut } from "lucide-react"
@@ -8,9 +9,9 @@ import type { UserRole } from "@/lib/mock-auth"
 import { roleNavigation } from "@/lib/role-navigation"
 
 const roleNames: Record<UserRole, string> = {
-  "platform-admin": "Platform Admin",
-  tenant: "Tenant Dashboard",
-  reseller: "Reseller Dashboard",
+  "platform-admin": "Quản trị nền tảng",
+  tenant: "Bảng điều khiển doanh nghiệp",
+  reseller: "Bảng điều khiển cộng tác viên",
 }
 
 export function AppSidebar({ role, onLogout, ...props }: React.ComponentProps<typeof Sidebar> & { role: UserRole; onLogout: () => void }) {
@@ -26,8 +27,8 @@ export function AppSidebar({ role, onLogout, ...props }: React.ComponentProps<ty
             <i className="absolute right-[7px] top-[7px] size-1.5 rounded-full bg-amber-300 ring-2 ring-[#294e3b]" />
           </span>
           <span className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="block whitespace-nowrap text-[15px] font-bold tracking-[-.02em] text-slate-800">Wayfarer <span className="font-medium text-emerald-800">Network</span></span>
-            <span className="mt-1 block whitespace-nowrap text-[9px] font-semibold uppercase tracking-[.16em] text-slate-400">Travel partner platform</span>
+            <span className="block whitespace-nowrap text-[15px] font-bold tracking-[-.02em] text-slate-800">{viText("Wayfarer")} <span className="font-medium text-emerald-800">{viText("Network")}</span></span>
+            <span className="mt-1 block whitespace-nowrap text-[9px] font-semibold uppercase tracking-[.16em] text-slate-400">{viText("Nền tảng đối tác du lịch")}</span>
           </span>
         </Link>
         <p className="px-3 pt-2 text-xs font-semibold uppercase tracking-[.12em] text-slate-500 group-data-[collapsible=icon]:hidden">{roleNames[role]}</p>
@@ -35,7 +36,7 @@ export function AppSidebar({ role, onLogout, ...props }: React.ComponentProps<ty
 
       <SidebarContent className="px-2">
         <SidebarGroup className="pt-2">
-          <SidebarGroupLabel className="px-3 text-[10px] font-bold uppercase tracking-[.15em] text-slate-400">Workspace menu</SidebarGroupLabel>
+          <SidebarGroupLabel className="px-3 text-[10px] font-bold uppercase tracking-[.15em] text-slate-400">{viText("Danh mục chức năng")}</SidebarGroupLabel>
           <SidebarMenu className="gap-1">
             {roleNavigation[role].map(({ label, icon: Icon, href }) => {
               const isCampaignDetail = role === "reseller" && pathname === "/reseller/campaign-detail"
@@ -66,12 +67,12 @@ export function AppSidebar({ role, onLogout, ...props }: React.ComponentProps<ty
       <SidebarFooter className="px-3 pb-4 pt-2">
         <div className="workspace-sidebar-footer space-y-1 border-t border-slate-200/80 pt-3">
           <Link href="/" className="flex h-10 items-center gap-2.5 rounded-xl px-3 text-[12px] font-medium text-slate-500 transition-colors hover:bg-white hover:text-emerald-900">
-            <ExternalLink className="size-4" strokeWidth={1.9} /><span className="group-data-[collapsible=icon]:hidden">Public home</span>
+            <ExternalLink className="size-4" strokeWidth={1.9} /><span className="group-data-[collapsible=icon]:hidden">{viText("Trang chủ")}</span>
           </Link>
           <button type="button" onClick={onLogout} className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[12px] font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700">
-            <LogOut className="size-4" strokeWidth={1.9} /><span className="group-data-[collapsible=icon]:hidden">Sign out</span>
+            <LogOut className="size-4" strokeWidth={1.9} /><span className="group-data-[collapsible=icon]:hidden">{viText("Đăng xuất")}</span>
           </button>
-          <p className="px-3 pt-2 text-[10px] font-medium text-slate-400 group-data-[collapsible=icon]:hidden">{roleNames[role]} · Demo workspace</p>
+          <p className="px-3 pt-2 text-[10px] font-medium text-slate-400 group-data-[collapsible=icon]:hidden">{roleNames[role]} · Không gian dùng thử</p>
         </div>
       </SidebarFooter>
       <SidebarRail />

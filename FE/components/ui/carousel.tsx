@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import * as React from "react"
 import { cn } from "cn"
 import useEmblaCarousel, {
@@ -196,7 +197,7 @@ function CarouselPrevious({
       {...props}
     >
       <ChevronLeftIcon />
-      <span className="sr-only">Previous slide</span>
+      <span className="sr-only">{viText("Previous slide")}</span>
     </Button>
   )
 }
@@ -226,7 +227,7 @@ function CarouselNext({
       {...props}
     >
       <ChevronRightIcon />
-      <span className="sr-only">Next slide</span>
+      <span className="sr-only">{viText("Next slide")}</span>
     </Button>
   )
 }

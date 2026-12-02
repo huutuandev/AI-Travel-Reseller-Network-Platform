@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import Image from "next/image"
 import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
@@ -10,7 +11,7 @@ import { TravelProductCard } from "@/components/storefront/travel-product-card"
 import { storefrontJourneys as journeys } from "@/lib/storefront-data"
 
 export default function StorefrontHome() {
-  return <Suspense fallback={<main className="storefront-loading">Opening the collection…</main>}><StorefrontHomeContent /></Suspense>
+  return <Suspense fallback={<main className="storefront-loading">{viText("Opening the collection…")}</main>}><StorefrontHomeContent /></Suspense>
 }
 
 function StorefrontHomeContent() {
@@ -51,40 +52,40 @@ function StorefrontHomeContent() {
   return <div className="store-home">
     <StoreNav current="Home" />
     <main>
-      <section className="home-hero" aria-label="Discover Vietnam">
+      <section className="home-hero" aria-label={viText("Discover Vietnam")}>
         <Image key={featured.key} className={`home-hero-image destination-photo destination-photo-${featured.key}`} src={featured.image} alt={`${featured.short}, Vietnam`} fill priority sizes="100vw" />
         <div className="home-hero-overlay" />
         <div className="home-hero-content">
           <span className="home-eyebrow"><i /> LANTERN &amp; TIDE · VIETNAM</span>
-          <h1>Find your kind<br />of <em>somewhere.</em></h1>
-          <p>Remarkable places, thoughtful local stays, and journeys made to feel like your own.</p>
+          <h1>{viText("Find your kind")}<br />{viText("of")} <em>{viText("somewhere.")}</em></h1>
+          <p>{viText("Remarkable places, thoughtful local stays, and journeys made to feel like your own.")}</p>
           <div className="home-hero-controls">
-            <button type="button" onClick={() => moveSlide(-1)} aria-label="Previous destination">←</button>
+            <button type="button" onClick={() => moveSlide(-1)} aria-label={viText("Previous destination")}>←</button>
             <div>{journeys.map((journey, index) => <button key={journey.key} type="button" onClick={() => setSlide(index)} className={slide === index ? "is-active" : ""} aria-label={`Show ${journey.short}`} aria-current={slide === index ? "true" : undefined} />)}</div>
-            <button type="button" onClick={() => moveSlide(1)} aria-label="Next destination">→</button>
+            <button type="button" onClick={() => moveSlide(1)} aria-label={viText("Next destination")}>→</button>
             <span>{String(slide + 1).padStart(2, "0")} <i>/</i> {String(journeys.length).padStart(2, "0")}</span>
           </div>
         </div>
         <Link className="home-feature-link" href={`/storefront/product-detail?product=${featured.key}`}>
-          <span>FEATURED JOURNEY</span><strong>{featured.feature}</strong><small>{featured.duration} · From <b>${featured.price.toLocaleString("en-US")}</b> / guest</small><i aria-hidden="true">↗</i>
+          <span>{viText("FEATURED JOURNEY")}</span><strong>{featured.feature}</strong><small>{featured.duration} · From <b>${featured.price.toLocaleString("en-US")}</b> {viText("/ guest")}</small><i aria-hidden="true">↗</i>
         </Link>
         <div className="home-search">
-          <label><MapPin /><span>DESTINATION<select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="all">Anywhere in Vietnam</option>{journeys.map((journey) => <option key={journey.key} value={journey.key}>{journey.short}</option>)}</select></span></label>
-          <label><Sparkles /><span>TRIP TYPE<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">Any experience</option><option value="coast">Coast &amp; islands</option><option value="culture">Culture &amp; stays</option></select></span></label>
-          <label><CalendarDays /><span>DURATION<select value={duration} onChange={(event) => setDuration(event.target.value)}><option value="all">Any duration</option><option value="weekend">A weekend</option><option value="long">3+ nights</option></select></span></label>
-          <label><span className="home-currency">$</span><span>YOUR BUDGET<select value={budget} onChange={(event) => setBudget(event.target.value)}><option value="all">Any budget</option><option value="under-350">Under $350</option><option value="over-350">$350 and above</option></select></span></label>
+          <label><MapPin /><span>{viText("DESTINATION")}<select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="all">{viText("Anywhere in Vietnam")}</option>{journeys.map((journey) => <option key={journey.key} value={journey.key}>{journey.short}</option>)}</select></span></label>
+          <label><Sparkles /><span>{viText("TRIP TYPE")}<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">{viText("Any experience")}</option><option value="coast">Coast &amp; islands</option><option value="culture">Culture &amp; stays</option></select></span></label>
+          <label><CalendarDays /><span>{viText("DURATION")}<select value={duration} onChange={(event) => setDuration(event.target.value)}><option value="all">{viText("Any duration")}</option><option value="weekend">{viText("A weekend")}</option><option value="long">{viText("3+ nights")}</option></select></span></label>
+          <label><span className="home-currency">$</span><span>{viText("YOUR BUDGET")}<select value={budget} onChange={(event) => setBudget(event.target.value)}><option value="all">{viText("Any budget")}</option><option value="under-350">{viText("Under $350")}</option><option value="over-350">{viText("$350 and above")}</option></select></span></label>
         </div>
       </section>
 
       <section className="home-destinations" id="destinations"><span className="home-anchor-alias" id="journeys" />
-        <div className="home-section-heading"><div><span className="home-section-kicker">A FEW PLACES TO BEGIN</span><h2>Popular destinations</h2><p>Small, considered journeys across Vietnam.</p></div></div>
+        <div className="home-section-heading"><div><span className="home-section-kicker">{viText("A FEW PLACES TO BEGIN")}</span><h2>{viText("Popular destinations")}</h2><p>{viText("Small, considered journeys across Vietnam.")}</p></div></div>
         {query && <p className="home-search-result">Showing journeys matching “{searchParams.get("search") ?? ""}”</p>}
         <div className="home-destination-grid">{visibleJourneys.map((journey) => <TravelProductCard key={journey.key} journey={journey} />)}</div>
-        {visibleJourneys.length === 0 && <div className="home-no-results"><span>No journeys match these filters yet.</span><button type="button" onClick={() => { setCategory("all"); setDestination("all"); setDuration("all"); setBudget("all"); router.push("/storefront") }}>Clear filters</button></div>}
-        <p className="home-sample-note">Illustrative sample journeys and prices. Availability and final details are confirmed by the travel partner.</p>
+        {visibleJourneys.length === 0 && <div className="home-no-results"><span>{viText("No journeys match these filters yet.")}</span><button type="button" onClick={() => { setCategory("all"); setDestination("all"); setDuration("all"); setBudget("all"); router.push("/storefront") }}>{viText("Clear filters")}</button></div>}
+        <p className="home-sample-note">{viText("Illustrative sample journeys and prices. Availability and final details are confirmed by the travel partner.")}</p>
       </section>
 
-      <section className="home-why" id="why-lantern"><span className="home-anchor-alias" id="approach" /><span className="home-section-kicker">THE LANTERN &amp; TIDE DIFFERENCE</span><h2>Travel well.<br /><em>Feel more.</em></h2><div className="home-why-items"><article><span>01</span><div><h3>Chosen with care</h3><p>A focused collection of stays and experiences, curated around place and character.</p></div></article><article><span>02</span><div><h3>Rooted in Vietnam</h3><p>Local knowledge shapes the small details that make a trip feel personal.</p></div></article><article><span>03</span><div><h3>Room to make it yours</h3><p>Start with a thoughtful plan, then leave space for the moments you discover.</p></div></article></div></section>
+      <section className="home-why" id="why-lantern"><span className="home-anchor-alias" id="approach" /><span className="home-section-kicker">THE LANTERN &amp; TIDE DIFFERENCE</span><h2>{viText("Travel well.")}<br /><em>{viText("Feel more.")}</em></h2><div className="home-why-items"><article><span>01</span><div><h3>{viText("Chosen with care")}</h3><p>{viText("A focused collection of stays and experiences, curated around place and character.")}</p></div></article><article><span>02</span><div><h3>{viText("Rooted in Vietnam")}</h3><p>{viText("Local knowledge shapes the small details that make a trip feel personal.")}</p></div></article><article><span>03</span><div><h3>{viText("Room to make it yours")}</h3><p>{viText("Start with a thoughtful plan, then leave space for the moments you discover.")}</p></div></article></div></section>
     </main>
     <StoreFooter />
   </div>

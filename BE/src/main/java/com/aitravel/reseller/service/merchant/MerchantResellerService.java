@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -26,6 +27,12 @@ public class MerchantResellerService {
     private static final Set<String> TARGET_STATUSES = Set.of(
             "APPROVED", "REJECTED", "SUSPENDED"
     );
+
+    private static final String TRACKING_CODE_PREFIX = "TRK-";
+    private static final String TRACKING_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int TRACKING_CODE_RANDOM_LENGTH = 10;
+    private static final int MAX_TRACKING_CODE_ATTEMPTS = 5;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final MerchantResellerRepository resellerRepository;
     private final MerchantRepository merchantRepository;
@@ -144,17 +151,28 @@ public class MerchantResellerService {
             );
         }
 
-        String currentStatus = resellerRepository
-                .findStatusForUpdate(merchant.getId(), applicationId)
+        var locked = resellerRepository
+                .findApplicationForUpdate(merchant.getId(), applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Campaign application not found"
                 ));
+
+        String currentStatus = locked.status();
 
         if (!currentStatus.equals(targetStatus)
                 && !isAllowedTransition(currentStatus, targetStatus)) {
             throw new IllegalStateException(
                     "Campaign application cannot change from "
                             + currentStatus + " to " + targetStatus
+            );
+        }
+
+        if ("PENDING".equals(currentStatus)
+                && "APPROVED".equals(targetStatus)
+                && ("ENDED".equals(locked.campaignStatus())
+                        || "CANCELLED".equals(locked.campaignStatus()))) {
+            throw new IllegalStateException(
+                    "Cannot approve application for an ended or cancelled campaign"
             );
         }
 
@@ -171,6 +189,15 @@ public class MerchantResellerService {
             }
         }
 
+        if ("APPROVED".equals(targetStatus)) {
+            ensureActiveTrackingLink(locked);
+        } else if ("SUSPENDED".equals(targetStatus)) {
+            resellerRepository.updateTrackingLinkStatus(
+                    locked.applicationId(),
+                    "INACTIVE"
+            );
+        }
+
         return resellerRepository.findApplicationById(
                         merchant.getId(),
                         applicationId
@@ -178,6 +205,61 @@ public class MerchantResellerService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Campaign application not found"
                 ));
+    }
+
+    private void ensureActiveTrackingLink(
+            MerchantResellerRepository.ApplicationLockRow locked
+    ) {
+        if (resellerRepository.hasTrackingLink(locked.applicationId())) {
+            resellerRepository.updateTrackingLinkStatus(
+                    locked.applicationId(),
+                    "ACTIVE"
+            );
+            return;
+        }
+
+        String targetUrl = locked.productOfficialCheckoutUrl();
+        if (targetUrl == null || targetUrl.isBlank()) {
+            throw new IllegalStateException(
+                    "Product official checkout URL is required to create a tracking link"
+            );
+        }
+
+        for (int attempt = 0; attempt < MAX_TRACKING_CODE_ATTEMPTS; attempt++) {
+            String trackingCode = generateTrackingCode();
+            int inserted = resellerRepository.insertTrackingLinkIfAbsent(
+                    locked.applicationId(),
+                    locked.resellerId(),
+                    trackingCode,
+                    targetUrl.trim()
+            );
+            if (inserted == 1) {
+                return;
+            }
+            if (resellerRepository.hasTrackingLink(locked.applicationId())) {
+                resellerRepository.updateTrackingLinkStatus(
+                        locked.applicationId(),
+                        "ACTIVE"
+                );
+                return;
+            }
+        }
+
+        throw new IllegalStateException(
+                "Could not generate a unique tracking code after multiple attempts"
+        );
+    }
+
+    private String generateTrackingCode() {
+        StringBuilder sb = new StringBuilder(
+                TRACKING_CODE_PREFIX.length() + TRACKING_CODE_RANDOM_LENGTH
+        );
+        sb.append(TRACKING_CODE_PREFIX);
+        for (int i = 0; i < TRACKING_CODE_RANDOM_LENGTH; i++) {
+            int idx = SECURE_RANDOM.nextInt(TRACKING_CODE_ALPHABET.length());
+            sb.append(TRACKING_CODE_ALPHABET.charAt(idx));
+        }
+        return sb.toString();
     }
 
     private boolean isAllowedTransition(

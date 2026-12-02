@@ -2,6 +2,7 @@ package com.aitravel.reseller.repository.merchant;
 
 import com.aitravel.reseller.dto.respone.merchant.MerchantResellerDtos;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -13,7 +14,12 @@ import java.util.*;
 @Repository
 @RequiredArgsConstructor
 public class MerchantResellerRepository {
+    private static final String DEFAULT_TRACKING_BASE_URL = "https://aitravel.vn";
+
     private final NamedParameterJdbcTemplate jdbc;
+
+    @Value("${app.tracking.base-url:" + DEFAULT_TRACKING_BASE_URL + "}")
+    private String trackingBaseUrl = DEFAULT_TRACKING_BASE_URL;
 
     public long countResellers(
             UUID merchantId,
@@ -205,10 +211,18 @@ public class MerchantResellerRepository {
                     a.commission_type_snapshot AS commission_type,
                     a.commission_rate_snapshot AS commission_rate,
                     a.applied_at,
-                    a.reviewed_at
+                    a.reviewed_at,
+                    tl.id AS tracking_link_id,
+                    tl.tracking_code,
+                    tl.target_url,
+                    tl.status AS tracking_link_status,
+                    tl.click_count,
+                    tl.created_at AS tracking_link_created_at
                 FROM travel_v2.campaign_applications a
                 JOIN travel_v2.campaigns c ON c.id = a.campaign_id
                 JOIN travel_v2.products p ON p.id = c.product_id
+                LEFT JOIN travel_v2.tracking_links tl
+                    ON tl.campaign_application_id = a.id
                 WHERE p.merchant_id = :merchantId
                   AND a.reseller_id IN (:resellerIds)
                 """);
@@ -236,12 +250,17 @@ public class MerchantResellerRepository {
         );
     }
 
-    public Optional<String> findStatusForUpdate(
+    public Optional<ApplicationLockRow> findApplicationForUpdate(
             UUID merchantId,
             UUID applicationId
     ) {
         String sql = """
-                SELECT a.status
+                SELECT
+                    a.id AS application_id,
+                    a.reseller_id,
+                    a.status,
+                    c.status AS campaign_status,
+                    p.official_checkout_url
                 FROM travel_v2.campaign_applications a
                 JOIN travel_v2.campaigns c ON c.id = a.campaign_id
                 JOIN travel_v2.products p ON p.id = c.product_id
@@ -250,16 +269,95 @@ public class MerchantResellerRepository {
                 FOR UPDATE OF a
                 """;
 
-        List<String> statuses = jdbc.query(
+        List<ApplicationLockRow> rows = jdbc.query(
                 sql,
                 Map.of(
                         "applicationId", applicationId,
                         "merchantId", merchantId
                 ),
-                (rs, rowNum) -> rs.getString("status")
+                (rs, rowNum) -> new ApplicationLockRow(
+                        rs.getObject("application_id", UUID.class),
+                        rs.getObject("reseller_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getString("campaign_status"),
+                        rs.getString("official_checkout_url")
+                )
         );
 
-        return statuses.stream().findFirst();
+        return rows.stream().findFirst();
+    }
+
+    public boolean hasTrackingLink(UUID applicationId) {
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM travel_v2.tracking_links
+                    WHERE campaign_application_id = :applicationId
+                )
+                """;
+
+        Boolean exists = jdbc.queryForObject(
+                sql,
+                Map.of("applicationId", applicationId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public int insertTrackingLinkIfAbsent(
+            UUID applicationId,
+            UUID resellerId,
+            String trackingCode,
+            String targetUrl
+    ) {
+        String sql = """
+                INSERT INTO travel_v2.tracking_links (
+                    campaign_application_id,
+                    reseller_id,
+                    tracking_code,
+                    target_url,
+                    status,
+                    click_count
+                )
+                VALUES (
+                    :applicationId,
+                    :resellerId,
+                    :trackingCode,
+                    :targetUrl,
+                    'ACTIVE',
+                    0
+                )
+                ON CONFLICT DO NOTHING
+                """;
+
+        return jdbc.update(
+                sql,
+                Map.of(
+                        "applicationId", applicationId,
+                        "resellerId", resellerId,
+                        "trackingCode", trackingCode,
+                        "targetUrl", targetUrl
+                )
+        );
+    }
+
+    public int updateTrackingLinkStatus(
+            UUID applicationId,
+            String status
+    ) {
+        String sql = """
+                UPDATE travel_v2.tracking_links
+                SET status = :status
+                WHERE campaign_application_id = :applicationId
+                """;
+
+        return jdbc.update(
+                sql,
+                Map.of(
+                        "applicationId", applicationId,
+                        "status", status
+                )
+        );
     }
 
     public int updateApplicationStatus(
@@ -297,10 +395,18 @@ public class MerchantResellerRepository {
                     a.commission_type_snapshot AS commission_type,
                     a.commission_rate_snapshot AS commission_rate,
                     a.applied_at,
-                    a.reviewed_at
+                    a.reviewed_at,
+                    tl.id AS tracking_link_id,
+                    tl.tracking_code,
+                    tl.target_url,
+                    tl.status AS tracking_link_status,
+                    tl.click_count,
+                    tl.created_at AS tracking_link_created_at
                 FROM travel_v2.campaign_applications a
                 JOIN travel_v2.campaigns c ON c.id = a.campaign_id
                 JOIN travel_v2.products p ON p.id = c.product_id
+                LEFT JOIN travel_v2.tracking_links tl
+                    ON tl.campaign_application_id = a.id
                 WHERE a.id = :applicationId
                   AND p.merchant_id = :merchantId
                 """;
@@ -365,6 +471,24 @@ public class MerchantResellerRepository {
         var appliedAt = rs.getTimestamp("applied_at");
         var reviewedAt = rs.getTimestamp("reviewed_at");
 
+        UUID trackingLinkId = rs.getObject("tracking_link_id", UUID.class);
+        MerchantResellerDtos.TrackingLinkSummary trackingLink = null;
+        if (trackingLinkId != null) {
+            String trackingCode = rs.getString("tracking_code");
+            var trackingLinkCreatedAt = rs.getTimestamp("tracking_link_created_at");
+            trackingLink = new MerchantResellerDtos.TrackingLinkSummary(
+                    trackingLinkId,
+                    trackingCode,
+                    buildTrackingUrl(trackingCode),
+                    rs.getString("target_url"),
+                    rs.getString("tracking_link_status"),
+                    rs.getInt("click_count"),
+                    trackingLinkCreatedAt == null
+                            ? null
+                            : trackingLinkCreatedAt.toInstant()
+            );
+        }
+
         return new MerchantResellerDtos.CampaignParticipation(
                 rs.getObject("application_id", UUID.class),
                 rs.getObject("reseller_id", UUID.class),
@@ -377,9 +501,25 @@ public class MerchantResellerRepository {
                 rs.getString("commission_type"),
                 rs.getBigDecimal("commission_rate"),
                 appliedAt == null ? null : appliedAt.toInstant(),
-                reviewedAt == null ? null : reviewedAt.toInstant()
+                reviewedAt == null ? null : reviewedAt.toInstant(),
+                trackingLink
         );
     }
+
+    private String buildTrackingUrl(String trackingCode) {
+        String baseUrl = (trackingBaseUrl == null || trackingBaseUrl.isBlank())
+                ? DEFAULT_TRACKING_BASE_URL
+                : trackingBaseUrl.trim();
+        return baseUrl.replaceAll("/+$", "") + "/r/" + trackingCode;
+    }
+
+    public record ApplicationLockRow(
+            UUID applicationId,
+            UUID resellerId,
+            String status,
+            String campaignStatus,
+            String productOfficialCheckoutUrl
+    ) {}
 
     private record ResellerRow(
             UUID resellerId,

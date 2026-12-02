@@ -51,6 +51,17 @@ public final class MerchantResellerDtos {
             Instant resellerSince
     ) {}
 
+    @Schema(name = "MerchantTrackingLinkSummary")
+    public record TrackingLinkSummary(
+            UUID id,
+            String trackingCode,
+            String trackingUrl,
+            String targetUrl,
+            String status,
+            int clickCount,
+            Instant createdAt
+    ) {}
+
     @Schema(name = "MerchantCampaignParticipation")
     public record CampaignParticipation(
             UUID applicationId,
@@ -64,7 +75,8 @@ public final class MerchantResellerDtos {
             String commissionType,
             java.math.BigDecimal commissionRate,
             Instant appliedAt,
-            Instant reviewedAt
+            Instant reviewedAt,
+            TrackingLinkSummary trackingLink
     ) {}
 
     @Schema(name = "MerchantResellerApplicationStatusRequest")

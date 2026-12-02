@@ -16,14 +16,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Wayfarer Network | Travel partnerships, reimagined",
-  description: "A connected workspace for travel brands to manage reseller campaigns, referrals, bookings, commissions, and partner marketing.",
+  title: "Wayfarer Network | Nền tảng kết nối đối tác du lịch",
+  description: "Không gian làm việc thống nhất giúp doanh nghiệp du lịch quản lý chiến dịch, cộng tác viên, đơn đặt chỗ, hoa hồng và hoạt động tiếp thị.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="vi"
       className={cn("h-full", "antialiased", geistSans.variable, geistMono.variable, "font-sans", inter.variable)}
     >
       <body className="min-h-full flex flex-col">{children}</body>

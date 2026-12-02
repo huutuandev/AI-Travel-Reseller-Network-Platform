@@ -7,7 +7,7 @@ services:
       dockerfile: Dockerfile
     container_name: ai-travel-fe
     ports:
-      - "3000:3000"
+      - "3001:3000"
     volumes:
       - ./FE:/app
       - /app/node_modules

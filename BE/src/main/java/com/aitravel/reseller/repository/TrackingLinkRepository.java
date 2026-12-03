@@ -14,6 +14,7 @@ import java.util.UUID;
 @Repository
 public interface TrackingLinkRepository extends JpaRepository<TrackingLink, UUID> {
     Optional<TrackingLink> findByTrackingCode(String trackingCode);
+    Optional<TrackingLink> findByCampaignApplicationIdAndResellerId(UUID campaignApplicationId, UUID resellerId);
 
     @Modifying(flushAutomatically = true)
     @Transactional

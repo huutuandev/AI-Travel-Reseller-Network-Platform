@@ -19,6 +19,7 @@ public class ResellerCommissionRepository {
 
         String sql = """
                 SELECT
+                    cm.id AS id,
                     COALESCE(c.title, 'Direct booking') AS campaign,
                     b.total_amount AS order_amount,
                     cm.amount AS commission_amount,
@@ -42,6 +43,7 @@ public class ResellerCommissionRepository {
                 sql,
                 Map.of("resellerId", resellerId),
                 (rs, rowNum) -> new CommissionResponse(
+                        rs.getString("id"),
                         rs.getString("campaign"),
                         rs.getBigDecimal("order_amount"),
                         rs.getBigDecimal("commission_amount"),

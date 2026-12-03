@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { authenticate, MOCK_USERS, ROLE_HOME, saveDemoSession } from "@/lib/mock-auth"
 import { merchantLogin, saveMerchantAuth } from "@/lib/merchant/api"
+import { BACKEND_ACCESS_TOKEN_KEY, BACKEND_REFRESH_TOKEN_KEY } from "@/lib/backend-api"
 
 export default function LoginPage() {
   return <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white text-sm text-slate-500">{viText("Loading sign in…")}</main>}><LoginForm /></Suspense>
@@ -37,11 +38,20 @@ function LoginForm() {
     try {
       const tokens = await merchantLogin(email, password)
       const session = saveMerchantAuth(tokens)
+      if (session.role === "reseller") {
+        window.sessionStorage.setItem(BACKEND_ACCESS_TOKEN_KEY, tokens.accessToken)
+        window.sessionStorage.setItem(BACKEND_REFRESH_TOKEN_KEY, tokens.refreshToken)
+      } else {
+        window.sessionStorage.removeItem(BACKEND_ACCESS_TOKEN_KEY)
+        window.sessionStorage.removeItem(BACKEND_REFRESH_TOKEN_KEY)
+      }
       router.push(ROLE_HOME[session.role])
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : "Sign in failed."
       const demoUser = authenticate(email, password)
       if (demoUser) {
+        window.sessionStorage.removeItem(BACKEND_ACCESS_TOKEN_KEY)
+        window.sessionStorage.removeItem(BACKEND_REFRESH_TOKEN_KEY)
         saveDemoSession(demoUser)
         router.push(ROLE_HOME[demoUser.role])
       } else {

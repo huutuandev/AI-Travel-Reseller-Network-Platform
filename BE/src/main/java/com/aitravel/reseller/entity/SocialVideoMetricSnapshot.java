@@ -27,6 +27,12 @@ public class SocialVideoMetricSnapshot {
     @Column(name = "likes_count")
     private Long likesCount;
 
+    @Column(name = "comments_count")
+    private Long commentsCount;
+
+    @Column(name = "shares_count")
+    private Long sharesCount;
+
     @Column(name = "fetched_at", nullable = false, updatable = false)
     private Instant fetchedAt;
 

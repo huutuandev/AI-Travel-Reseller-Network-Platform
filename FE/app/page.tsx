@@ -1,4 +1,5 @@
 import { viText } from "@/lib/ui-text"
+import { TikTokOAuthCallback } from "@/components/tiktok-oauth-callback"
 import Link from "next/link"
 import { ArrowRight, ArrowUpRight, BarChart3, Bot, Check, Compass, Link2, MousePointer2, ShieldCheck, Sparkles, Store, Users, Wallet } from "lucide-react"
 
@@ -11,7 +12,10 @@ const features = [
   { icon: Store, title: "Your own travel storefront", text: "Give every campaign a polished, branded place for travelers to explore and book." },
 ]
 
-export default function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ code?: string; state?: string; error?: string }> }) {
+  const { code, state, error } = await searchParams
+  if (code || state || error) return <TikTokOAuthCallback code={code} state={state} error={error} />
+
   return (
     <main className="min-h-screen overflow-hidden bg-[#fbfcfa] text-slate-900">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">

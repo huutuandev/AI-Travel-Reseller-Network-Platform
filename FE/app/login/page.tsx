@@ -54,6 +54,54 @@ function LoginForm() {
     }
   }
 
+    setIsSubmitting(true)
+    try {
+      const response = await fetch("/api/backend/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      })
+      const result = await response.json().catch(() => null) as {
+        success?: boolean
+        message?: string
+        data?: { accessToken?: string; refreshToken?: string }
+      } | null
+      if (!response.ok || !result || !result.success || !result.data || !result.data.accessToken || !result.data.refreshToken) {
+        setMessage(result && result.message ? result.message : "Sign in failed. Check your credentials and make sure the backend is running.")
+        return
+      }
+
+      const accessToken = result.data.accessToken
+      const claims = decodeBackendAccessToken(accessToken)
+      const rolesClaim = claims ? claims.roles : ""
+      const roles = Array.isArray(rolesClaim) ? rolesClaim.map(String) : String(rolesClaim || "").split(",")
+      if (!roles.includes("ROLE_RESELLER")) {
+        setMessage("This live TikTok integration requires an active reseller account.")
+        return
+      }
+
+      const accountEmail = String((claims && claims.sub) || email)
+      const accountName = String((claims && claims.name) || accountEmail.split("@")[0].replace(/[._-]+/g, " "))
+        .replace(/\b\w/g, (letter) => letter.toUpperCase())
+      const accountId = String((claims && claims.id) || accountEmail)
+      window.sessionStorage.setItem(BACKEND_ACCESS_TOKEN_KEY, accessToken)
+      window.sessionStorage.setItem(BACKEND_REFRESH_TOKEN_KEY, result.data.refreshToken)
+      saveDemoSession({
+        id: accountId,
+        name: accountName,
+        email: accountEmail,
+        role: "reseller",
+        title: "Travel partner",
+        status: "active",
+        authMode: "backend",
+      })
+      router.push("/reseller/dashboard")
+    } catch {
+      setMessage("Could not reach the backend. Start the BE service and try again.")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
   function fillAccount(accountEmail: string, accountPassword: string) {
     setEmail(accountEmail)
     setPassword(accountPassword)

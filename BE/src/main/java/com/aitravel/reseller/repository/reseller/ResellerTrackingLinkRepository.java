@@ -36,7 +36,8 @@ public class ResellerTrackingLinkRepository {
                 LEFT JOIN (
                     SELECT tracking_link_id, COUNT(*) AS conversions
                     FROM travel_v2.bookings
-                    WHERE booking_status IN ('CONFIRMED', 'COMPLETED')
+                    WHERE tracking_link_id IS NOT NULL
+                      AND booking_status IN ('CONFIRMED', 'COMPLETED')
                     GROUP BY tracking_link_id
                 ) cv ON cv.tracking_link_id = tl.id
                 WHERE tl.reseller_id = :resellerId

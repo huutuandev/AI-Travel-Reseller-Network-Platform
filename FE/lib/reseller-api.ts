@@ -1,90 +1,103 @@
-import { getDemoSession, saveDemoSession } from "@/lib/mock-auth"
+import { getBackendAccessToken, refreshBackendAccessToken } from "@/lib/backend-api"
 
-export type ResellerCampaign = {
+export type ApiResponse<T> = { success: boolean; message?: string; data: T }
+export type BackendCampaign = {
   id: string
   title: string
-  description?: string | null
+  description: string | null
   status: string
-  commissionType?: string
-  commissionRate?: number | string
-  commissionCurrency?: string
-  startDate?: string | null
-  endDate?: string | null
+  commissionType: string
+  commissionRate: number
+  commissionCurrency: string | null
+  startDate: string | null
+  endDate: string | null
 }
-
-export type ResellerApplication = {
+export type BackendApplication = {
   applicationId: string
   campaignId: string
   title: string
-  description?: string | null
+  description: string | null
   campaignStatus: string
   applicationStatus: string
-  commissionType?: string
-  commissionRate?: number | string
-  appliedAt?: string
+  commissionType: string
+  commissionRate: number
+  appliedAt: string
+}
+export type BackendTrackingLink = { campaign: string; trackingUrl: string; clicks: number; conversions: number; created: string }
+export type BackendCommission = { campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
+export type BackendTikTokVideo = {
+  id: string
+  title: string | null
+  description: string | null
+  createTime: string | null
+  coverImageUrl: string | null
+  shareUrl: string | null
+  embedLink: string | null
+  viewCount: number | null
+  likeCount: number | null
+  commentCount: number | null
+  shareCount: number | null
+}
+export type BackendTikTokVideos = { socialAccountId: string; videos: BackendTikTokVideo[]; cursor: number | null; hasMore: boolean }
+export type BackendSocialVideo = {
+  id: string
+  platform: string
+  externalVideoId: string
+  postUrl: string
+  views: number
+  likes: number
+  metricsStatus: string
+  metricsFetchedAt: string | null
+  createdAt: string
 }
 
-export type ResellerTrackingLink = {
-  campaign: string
-  trackingUrl: string
-  clicks: number
-  conversions: number
-  created?: string
-}
-
-type ApiEnvelope<T> = { success?: boolean; message?: string; data?: T }
-type AuthTokens = { accessToken: string; refreshToken: string }
-
-async function readEnvelope<T>(response: Response): Promise<T> {
-  const payload = await response.json().catch(() => null) as ApiEnvelope<T> | null
-  if (!response.ok || payload?.success === false || payload?.data === undefined) {
-    throw new Error(payload?.message || `Yêu cầu không thành công (${response.status}).`)
+export class ResellerApiError extends Error {
+  status: number
+  constructor(message: string, status = 0) {
+    super(message)
+    this.name = "ResellerApiError"
+    this.status = status
   }
-  return payload.data
 }
 
-function refreshedSession(tokens: AuthTokens) {
-  const encoded = tokens.accessToken.split(".")[1]
-  if (!encoded) throw new Error("Máy chủ trả về mã đăng nhập không hợp lệ.")
-  const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/")
-  const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="))) as { id?: string; sub?: string; roles?: string }
-  const roleList = (claims.roles ?? "").split(",").map((role) => role.trim())
-  if (!roleList.some((role) => ["ROLE_RESELLER", "RESELLER"].includes(role))) {
-    throw new Error("Tài khoản hiện tại không có quyền cộng tác viên.")
+export async function resellerApi<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
+  let accessToken = getBackendAccessToken()
+  if (!accessToken) throw new ResellerApiError("Sign in with a real reseller account to load this data.", 401)
+  const method = options.method ?? "GET"
+  const request = (token: string) => fetch(`/api/backend/reseller/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    cache: "no-store",
+  })
+  let response = await request(accessToken)
+  if (response.status === 401) {
+    const refreshedToken = await refreshBackendAccessToken()
+    if (refreshedToken) {
+      accessToken = refreshedToken
+      response = await request(accessToken)
+    }
   }
-  const session = getDemoSession()
-  if (!session) throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
-  return { ...session, id: claims.id ?? claims.sub ?? session.id, email: claims.sub ?? session.email, role: "reseller" as const, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
-}
-
-async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-  let session = getDemoSession()
-  if (!session?.accessToken) throw new Error("Vui lòng đăng nhập bằng tài khoản cộng tác viên để tiếp tục.")
-
-  const headers = new Headers(init.headers)
-  headers.set("Accept", "application/json")
-  headers.set("Authorization", `Bearer ${session.accessToken}`)
-  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json")
-
-  const response = await fetch(`/api/backend/api/v1/reseller${path}`, { ...init, headers, cache: "no-store" })
-  if (response.status === 401 && retry && session.refreshToken) {
-    const refreshResponse = await fetch("/api/backend/api/v1/auth/refresh", {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-      cache: "no-store",
-    })
-    const tokens = await readEnvelope<AuthTokens>(refreshResponse)
-    session = refreshedSession(tokens)
-    saveDemoSession(session)
-    return request<T>(path, init, false)
+  const result = await response.json().catch(() => null) as ApiResponse<T> | null
+  if (!response.ok || !result?.success) {
+    throw new ResellerApiError(result?.message || `Reseller API request failed (${response.status}).`, response.status)
   }
-  return readEnvelope<T>(response)
+  return result.data
 }
 
-export const resellerApi = {
-  campaigns: () => request<ResellerCampaign[]>("/campaigns"),
-  applications: () => request<ResellerApplication[]>("/campaigns/applications"),
-  apply: (campaignId: string) => request<{ id: string; campaignId: string; status: string; appliedAt: string }>(`/campaigns/${encodeURIComponent(campaignId)}/applications`, { method: "POST" }),
-  trackingLinks: () => request<ResellerTrackingLink[]>("/tracking-links"),
+export function formatCommission(type: string, rate: number, currency?: string | null) {
+  if (type.toUpperCase().includes("PERCENT")) return `${rate}%`
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD" }).format(rate)
+}
+
+export function displayStatus(value: string) {
+  const normalized = value.toUpperCase()
+  if (normalized === "APPROVED" || normalized === "ACTIVE") return "Active"
+  if (normalized === "PENDING" || normalized === "PENDING_REVIEW") return "Pending"
+  if (normalized === "REJECTED") return "Rejected"
+  if (normalized === "PAUSED") return "Paused"
+  return value.charAt(0) + value.slice(1).toLowerCase()
 }

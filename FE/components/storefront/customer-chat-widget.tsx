@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Bot, MessageCircle, Send, Sparkles, X } from "lucide-react"
 
@@ -89,23 +90,23 @@ export function CustomerChatWidget() {
   return (
     <div className="customer-chat-widget">
       {isOpen && (
-        <section className="customer-chat-panel" aria-label="Chat với Lantern & Tide" aria-live="polite">
+        <section className="customer-chat-panel" aria-label={viText("Chat với Lantern & Tide")} aria-live="polite">
           <header className="customer-chat-header">
             <div className="customer-chat-brand-icon" aria-hidden="true"><Sparkles /></div>
             <div className="customer-chat-heading">
               <strong>Lantern &amp; Tide</strong>
-              <span><i /> Travel concierge</span>
+              <span><i /> {viText("Travel concierge")}</span>
             </div>
-            <button className="customer-chat-close" type="button" onClick={() => setIsOpen(false)} aria-label="Đóng chat">
+            <button className="customer-chat-close" type="button" onClick={() => setIsOpen(false)} aria-label={viText("Đóng chat")}>
               <X />
             </button>
             <div className="customer-chat-intro">
-              <h2>Plan a trip that feels like yours.</h2>
-              <p>Hỏi trợ lý về tour và điểm đến tại Việt Nam.</p>
+              <h2>{viText("Plan a trip that feels like yours.")}</h2>
+              <p>{viText("Hỏi trợ lý về tour và điểm đến tại Việt Nam.")}</p>
             </div>
           </header>
 
-          <div className="customer-chat-messages" role="log" aria-label="Tin nhắn trong cuộc trò chuyện">
+          <div className="customer-chat-messages" role="log" aria-label={viText("Tin nhắn trong cuộc trò chuyện")}>
             {messages.map((item) => (
               <div className={`customer-chat-row is-${item.role}`} key={item.id}>
                 {item.role === "assistant" && <span className="customer-chat-avatar" aria-hidden="true"><Bot /></span>}
@@ -124,7 +125,7 @@ export function CustomerChatWidget() {
             {isSending && (
               <div className="customer-chat-row is-assistant">
                 <span className="customer-chat-avatar" aria-hidden="true"><Bot /></span>
-                <p className="customer-chat-bubble customer-chat-typing"><i /><i /><i /><span className="sr-only">Đang trả lời</span></p>
+                <p className="customer-chat-bubble customer-chat-typing"><i /><i /><i /><span className="sr-only">{viText("Đang trả lời")}</span></p>
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -134,21 +135,21 @@ export function CustomerChatWidget() {
             {error && <p className="customer-chat-error" role="alert">{error}</p>}
             <form className="customer-chat-compose" onSubmit={(event) => void sendMessage(event)}>
               <input
-                aria-label="Tin nhắn cho trợ lý"
+                aria-label={viText("Tin nhắn cho trợ lý")}
                 autoComplete="off"
                 maxLength={2000}
-                placeholder="Nhắn tin cho trợ lý..."
+                placeholder={viText("Nhắn tin cho trợ lý...")}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 disabled={isSending}
               />
-              <button type="submit" aria-label="Gửi tin nhắn" disabled={isSending || !message.trim()}>
+              <button type="submit" aria-label={viText("Gửi tin nhắn")} disabled={isSending || !message.trim()}>
                 <Send />
               </button>
             </form>
             <div className="customer-chat-footer">
-              <span>AI assistant · Không thay thế xác nhận từ đối tác</span>
-              <button type="button" onClick={startNewConversation}>Cuộc trò chuyện mới</button>
+              <span>{viText("AI assistant · Không thay thế xác nhận từ đối tác")}</span>
+              <button type="button" onClick={startNewConversation}>{viText("Cuộc trò chuyện mới")}</button>
             </div>
           </div>
         </section>
@@ -157,7 +158,7 @@ export function CustomerChatWidget() {
       <button
         className="customer-chat-launcher"
         type="button"
-        aria-label="Mở chat với Lantern & Tide"
+        aria-label={viText("Mở chat với Lantern & Tide")}
         aria-expanded={isOpen}
         onClick={() => setIsOpen(true)}
       >

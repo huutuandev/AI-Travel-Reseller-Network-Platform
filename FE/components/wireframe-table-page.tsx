@@ -126,7 +126,7 @@ export function WireframeTablePage({ config, hrefPrefix }: { config: WireframeTa
     const currentIndex = rows.indexOf(target)
     const status = accepted ? "Approved" : config.title === "AI content review" ? "Changes requested" : "Rejected"
     setRows((current)=>current.map((row,index)=>index===currentIndex?row.map((cell,column)=>column===config.statusColumn?status:column===row.length-1?"Reviewed":cell):row))
-    setFeedback(`${accepted?"Approved":"Review decision saved"}: ${target[0]}. This changed this page preview only.`)
+    setFeedback(`${accepted?"Đã duyệt":"Đã lưu quyết định xét duyệt"}: ${target[0]}. Thay đổi này chỉ áp dụng trong bản xem trước.`)
   }
 
   async function copyValue(value: string) {
@@ -136,12 +136,12 @@ export function WireframeTablePage({ config, hrefPrefix }: { config: WireframeTa
       setFeedback("")
       window.setTimeout(()=>setCopied(""),1600)
     } catch {
-      setFeedback("Clipboard access is unavailable in this browser context.")
+      setFeedback("Trình duyệt hiện không cho phép truy cập vào bộ nhớ tạm.")
     }
   }
 
   function performDetailAction(action: string, row: string[]) {
-    setFeedback(`${action} selected for ${row[0]}. This preview does not save changes.`)
+    setFeedback(`Đã chọn thao tác ${viText(action)} cho ${row[0]}. Thay đổi chưa được lưu.`)
   }
 
   return <>

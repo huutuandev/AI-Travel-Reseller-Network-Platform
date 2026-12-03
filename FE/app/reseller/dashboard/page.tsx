@@ -87,11 +87,11 @@ export default function ResellerDashboard() {
                 <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl shadow-lg ring-1 ring-white/15 ${isTikTok ? "bg-white/10" : "bg-white"}`}>
                   {isTikTok ? <span className="relative flex"><Music2 aria-hidden="true" className="absolute -left-0.5 top-0.5 size-6 text-cyan-300"/><Music2 aria-hidden="true" className="absolute left-0.5 -top-0.5 size-6 text-pink-400"/><Music2 aria-hidden="true" className="relative size-6 text-white"/></span> : <Icon aria-hidden={true} className="size-8"/>}
                 </span>
-                <CardDescription className="font-semibold tracking-wide text-white/85">{metric.platform} Views</CardDescription>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75"><Sparkles aria-hidden="true" className="size-3"/>Social reach</span>
+                <CardDescription className="font-semibold tracking-wide text-white/85">{viText(`${metric.platform} Views`)}</CardDescription>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75"><Sparkles aria-hidden="true" className="size-3"/>{viText("Social reach")}</span>
               </div>
               <CardTitle className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">{metric.views.toLocaleString("en-US")}</CardTitle>
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-white/70"><Eye aria-hidden="true" className="size-3.5"/>Sample total views <span className="text-white/40">·</span> No comparison data</div>
+              <div className="mt-3 flex items-center gap-1.5 text-xs text-white/70"><Eye aria-hidden="true" className="size-3.5"/>{viText("Sample total views")} <span className="text-white/40">·</span> {viText("No comparison data")}</div>
             </div>
             <div aria-hidden="true" className={`hidden shrink-0 items-center justify-center rounded-full p-5 ring-1 ring-white/15 sm:flex ${isTikTok ? "bg-white/[0.06]" : "bg-white/10"}`}>
               {isTikTok ? <Music2 className="size-12 text-white/20"/> : <Icon className="size-12 opacity-25"/>}

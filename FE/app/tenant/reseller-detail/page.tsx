@@ -16,7 +16,7 @@ export default async function TenantResellerDetailPage({ searchParams }: { searc
   const resellerRow = tenantTables.resellers.rows.find((row) => row[0].split(" Â· ")[0] === resellerName)
   if (!resellerRow) notFound()
 
-  const [name, email] = resellerRow[0].split(" Â· ")
+  const [name, email] = resellerRow[0].split(" · ")
   const [campaignCount, status, joined] = [resellerRow[1], resellerRow[2], resellerRow[3]]
   const performance = resellerPerformance[name] ?? { clicks: "0", conversions: "0", campaigns: [] }
 
@@ -26,7 +26,7 @@ export default async function TenantResellerDetailPage({ searchParams }: { searc
         <Link href={`/tenant/resellers?tab=${sourceTab === "score" || sourceTab === "commission" || sourceTab === "management" ? sourceTab : "management"}`} className="inline-flex items-center gap-1 text-sm font-medium text-teal-800 hover:underline"><ArrowLeft className="size-4"/>Back to resellers</Link>
         <p className="mt-4 text-xs font-semibold uppercase tracking-[.15em] text-teal-800">Tenant workspace · Partner profile</p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{name}</h1>
-        <p className="mt-1 text-sm text-slate-500">Reseller account details and campaign activity.</p>
+        <p className="mt-1 text-sm text-slate-500">{viText("Reseller account details and campaign activity.")}</p>
       </div>
       <ResellerStatusManager initialStatus={status} />
     </div>
@@ -37,7 +37,7 @@ export default async function TenantResellerDetailPage({ searchParams }: { searc
         { label: "Tracked clicks", value: performance.clicks, note: "Illustrative total", icon: MousePointerClick },
         { label: "Attributed bookings", value: performance.conversions, note: "Illustrative total", icon: ArrowUpRight },
         { label: "Partner since", value: joined, note: "Joined this workspace", icon: Users },
-      ].map(({ label, value, note, icon: Icon }) => <Card key={label} className="border-slate-200/80 shadow-sm"><CardHeader className="flex flex-row items-start justify-between pb-2"><div><CardDescription>{label}</CardDescription><CardTitle className="mt-2 text-2xl">{value}</CardTitle></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-800"><Icon className="size-[18px]"/></span></CardHeader><CardContent className="text-xs text-slate-500">{note}</CardContent></Card>)}
+      ].map(({ label, value, note, icon: Icon }) => <Card key={label} className="border-slate-200/80 shadow-sm"><CardHeader className="flex flex-row items-start justify-between pb-2"><div><CardDescription>{viText(label)}</CardDescription><CardTitle className="mt-2 text-2xl">{value}</CardTitle></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-800"><Icon className="size-[18px]"/></span></CardHeader><CardContent className="text-xs text-slate-500">{viText(note)}</CardContent></Card>)}
     </div>
 
     <div className="grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
@@ -47,8 +47,8 @@ export default async function TenantResellerDetailPage({ searchParams }: { searc
       </Card>
 
       <Card className="border-slate-200/80 shadow-sm">
-        <CardHeader><CardTitle>Campaigns joined</CardTitle><CardDescription>Travel campaigns this partner is associated with.</CardDescription></CardHeader>
-        <CardContent className="space-y-3">{performance.campaigns.map((campaign) => <div key={campaign} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{campaign}</p><p className="mt-1 text-xs text-slate-500">Partner campaign</p></div><ArrowUpRight className="size-4 shrink-0 text-slate-400"/></div>)}{performance.campaigns.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No campaign activity is available for this reseller.</p>}</CardContent>
+        <CardHeader><CardTitle>{viText("Campaigns joined")}</CardTitle><CardDescription>{viText("Travel campaigns this partner is associated with.")}</CardDescription></CardHeader>
+        <CardContent className="space-y-3">{performance.campaigns.map((campaign) => <div key={campaign} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{viText(campaign)}</p><p className="mt-1 text-xs text-slate-500">{viText("Partner campaign")}</p></div><ArrowUpRight className="size-4 shrink-0 text-slate-400"/></div>)}{performance.campaigns.length === 0 && <p className="py-6 text-center text-sm text-slate-500">{viText("No campaign activity is available for this reseller.")}</p>}</CardContent>
       </Card>
     </div>
   </div>

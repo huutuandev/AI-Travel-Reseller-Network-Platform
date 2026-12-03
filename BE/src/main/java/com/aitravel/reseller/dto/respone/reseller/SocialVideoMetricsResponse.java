@@ -6,6 +6,7 @@ import java.util.UUID;
 public record SocialVideoMetricsResponse(
         UUID id,
         UUID socialAccountId,
+        String title,
         long viewCount,
         long likeCount,
         long commentCount,

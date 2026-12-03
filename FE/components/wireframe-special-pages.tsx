@@ -17,7 +17,7 @@ import { storefrontJourneys } from "@/lib/storefront-data"
 import { useResellerCampaignMembership } from "@/lib/reseller-campaign-membership"
 import { getBackendAccessToken } from "@/lib/backend-api"
 import { TIKTOK_OAUTH_RETURN_KEY } from "@/lib/tiktok-oauth"
-import { displayStatus, formatCommission, resellerApi, type BackendApplication, type BackendCampaign, type BackendTikTokVideo, type BackendTikTokVideos } from "@/lib/reseller-api"
+import { displayStatus, formatCommission, resellerApi, type BackendApplication, type BackendCampaign, type BackendSavedTikTokVideo, type BackendTikTokVideo, type BackendTikTokVideos } from "@/lib/reseller-api"
 import { useBackendResellerSession } from "@/lib/use-backend-reseller-session"
 
 const inputClass = "h-10 rounded-md border border-input bg-background px-3 text-sm"
@@ -34,7 +34,8 @@ function SocialPlatformLogo({ platform, className = "size-5" }: { platform: "Tik
 }
 
 type SocialPlatform = "TikTok" | "Facebook"
-type SocialPostEntry = { id: string; url: string; views: number | null; likes: number | null; comments?: number | null; shares?: number | null; error: string; registeredStatus?: string }
+type SocialPostEntry = { id: string; url: string; views: number | null; likes: number | null; comments?: number | null; shares?: number | null; error: string; registeredStatus?: string; campaignApplicationId?: string; socialAccountId?: string }
+type ListedTikTokVideo = BackendTikTokVideo & { campaignApplicationId?: string; socialAccountId?: string }
 
 function tiktokVideoId(rawUrl: string): string | null {
   try {
@@ -219,11 +220,40 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
     window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)
   },[])
   const [tiktokSocialAccountId,setTikTokSocialAccountId]=useState("")
-  const [tiktokVideos,setTikTokVideos]=useState<BackendTikTokVideo[]>([])
+  const [tiktokVideos,setTikTokVideos]=useState<ListedTikTokVideo[]>([])
   const [tiktokVideosCursor,setTikTokVideosCursor]=useState<number|null>(null)
   const [tiktokVideosHasMore,setTikTokVideosHasMore]=useState(false)
   const [isLoadingTikTokList,setIsLoadingTikTokList]=useState(false)
   const [tiktokVideosError,setTikTokVideosError]=useState("")
+  const [hasLoadedSavedTikTokVideos,setHasLoadedSavedTikTokVideos]=useState(false)
+  const currentCampaignApplicationId=backendApplications.find(application=>application.campaignId===resolvedCampaignId&&application.applicationStatus.toUpperCase()==="APPROVED")?.applicationId
+  useEffect(()=>{
+    if(!backendMode)return
+    setTikTokVideos([])
+    setTikTokVideosCursor(null)
+    setTikTokVideosHasMore(false)
+    setTikTokVideosError("")
+    setHasLoadedSavedTikTokVideos(false)
+    setSocialEntries(current=>({...current,TikTok:[{id:"tiktok-post-1",url:"",views:null,likes:null,error:""}]}))
+    const applicationId=currentCampaignApplicationId??""
+    if(!applicationId||!getBackendAccessToken())return
+    let cancelled=false
+    async function loadSavedTikTokVideos(){
+      try{
+        const saved=await resellerApi<BackendSavedTikTokVideo[]>(`social-videos?campaignApplicationId=${encodeURIComponent(applicationId)}`)
+        if(cancelled)return
+        const savedVideos:ListedTikTokVideo[]=saved.map(video=>({...video,description:null,createTime:null,coverImageUrl:null,embedLink:null}))
+        const savedIds=new Set(savedVideos.map(video=>video.id))
+        setTikTokVideos(current=>[...savedVideos,...current.filter(video=>!savedIds.has(video.id))])
+      }catch(error){
+        if(!cancelled)setTikTokVideosError(error instanceof Error?error.message:"Could not load saved TikTok videos.")
+      }finally{
+        if(!cancelled)setHasLoadedSavedTikTokVideos(true)
+      }
+    }
+    void loadSavedTikTokVideos()
+    return()=>{cancelled=true}
+  },[backendMode,currentCampaignApplicationId])
   const { memberships, requestToJoin } = useResellerCampaignMembership()
   useEffect(() => {
     if (!backendMode) return
@@ -281,7 +311,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
       const duplicateIndex=videoId?current.TikTok.findIndex(entry=>entry.id!==id&&tiktokVideoId(entry.url)===videoId):-1
       return {...current,[platform]:current[platform].map(entry=>entry.id!==id?entry:duplicateIndex>=0
         ?{...entry,error:`This TikTok video is already in Post ${String(duplicateIndex+1).padStart(2,"0")}. Refresh its metrics there.`}
-        :{...entry,url,views:null,likes:null,comments:null,shares:null,registeredStatus:undefined,error:""})}
+        :{...entry,url,views:null,likes:null,comments:null,shares:null,registeredStatus:undefined,campaignApplicationId:undefined,socialAccountId:undefined,error:""})}
     })
   }
   function showSocialMetricsPreview(platform:SocialPlatform,id:string){
@@ -321,15 +351,25 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
   }  async function loadTikTokVideos(loadMore=false){
     if(isLoadingTikTokList)return
     if(loadMore&&(!tiktokSocialAccountId||tiktokVideosCursor===null))return
+    if(!currentCampaignApplicationId){
+      setTikTokVideosError("Join an approved campaign before loading TikTok videos with its tracking link.")
+      return
+    }
     setIsLoadingTikTokList(true)
     setTikTokVideosError("")
     try{
-      const path=loadMore
-        ?`social-accounts/tiktok/${encodeURIComponent(tiktokSocialAccountId)}/videos?maxCount=20&cursor=${encodeURIComponent(String(tiktokVideosCursor))}`
-        :"social-accounts/tiktok/videos?maxCount=20"
+      const path=`social-videos/eligible?campaignApplicationId=${encodeURIComponent(currentCampaignApplicationId)}&maxCount=20`
+        +(loadMore?`&cursor=${encodeURIComponent(String(tiktokVideosCursor))}&socialAccountId=${encodeURIComponent(tiktokSocialAccountId)}`:"")
       const data=await resellerApi<BackendTikTokVideos>(path)
       if(data.socialAccountId)setTikTokSocialAccountId(data.socialAccountId)
-      setTikTokVideos(current=>loadMore?[...current,...data.videos]:data.videos)
+      setTikTokVideos(current=>{
+        const videos=new Map(current.map(video=>[video.id,video]))
+        for(const video of data.videos){
+          const saved=videos.get(video.id)
+          videos.set(video.id,{...video,campaignApplicationId:saved?.campaignApplicationId,socialAccountId:saved?.socialAccountId??data.socialAccountId})
+        }
+        return [...videos.values()]
+      })
       setTikTokVideosCursor(data.cursor)
       setTikTokVideosHasMore(data.hasMore)
     }catch(error){
@@ -338,31 +378,39 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
       setIsLoadingTikTokList(false)
     }
   }
-  async function refreshTikTokMetrics(id:string,url:string){
+  async function refreshTikTokMetrics(id:string,url:string,campaignApplicationId?:string,socialAccountId?:string){
     if(!getBackendAccessToken()){
       updateSocialEntry("TikTok",id,{error:"Sign in with a real reseller account and connect TikTok to view live metrics."})
       return
     }
-    if(!activeCampaignApplication){
+    const applicationId=campaignApplicationId??activeCampaignApplication?.applicationId
+    if(!applicationId){
       updateSocialEntry("TikTok",id,{error:"Join an approved campaign before saving TikTok video metrics."})
       return
     }
     updateSocialEntry("TikTok",id,{url,views:null,likes:null,comments:null,shares:null,error:"",registeredStatus:undefined})
     setIsLoadingTikTokMetrics(true)
     try{
-      const result=await resellerApi<{socialAccountId:string;viewCount:number;likeCount:number;commentCount:number;shareCount:number;metricsStatus:string}>("social-videos/metrics",{method:"POST",body:{postUrl:url,socialAccountId:tiktokSocialAccountId||null,campaignApplicationId:activeCampaignApplication.applicationId}})
+      const result=await resellerApi<{socialAccountId:string;title:string|null;viewCount:number;likeCount:number;commentCount:number;shareCount:number;metricsStatus:string}>("social-videos/metrics",{method:"POST",body:{postUrl:url,socialAccountId:(socialAccountId??tiktokSocialAccountId)||null,campaignApplicationId:applicationId}})
       setTikTokSocialAccountId(result.socialAccountId)
-      updateSocialEntry("TikTok",id,{views:result.viewCount,likes:result.likeCount,comments:result.commentCount,shares:result.shareCount,registeredStatus:result.metricsStatus,error:""})
+      updateSocialEntry("TikTok",id,{views:result.viewCount,likes:result.likeCount,comments:result.commentCount,shares:result.shareCount,registeredStatus:result.metricsStatus,campaignApplicationId:applicationId,socialAccountId:result.socialAccountId,error:""})
+      setTikTokVideos(current=>{
+        const videoId=tiktokVideoId(url)
+        const updated=current.map(video=>video.id===videoId?{...video,title:result.title??video.title,viewCount:result.viewCount,likeCount:result.likeCount,commentCount:result.commentCount,shareCount:result.shareCount,campaignApplicationId:applicationId,socialAccountId:result.socialAccountId}:video)
+        if(videoId&&!current.some(video=>video.id===videoId))updated.push({id:videoId,title:result.title,description:null,createTime:null,coverImageUrl:null,shareUrl:url,embedLink:null,viewCount:result.viewCount,likeCount:result.likeCount,commentCount:result.commentCount,shareCount:result.shareCount,campaignApplicationId:applicationId,socialAccountId:result.socialAccountId})
+        return updated
+      })
     }catch(error){
       updateSocialEntry("TikTok",id,{error:error instanceof Error?error.message:"Could not fetch and save TikTok video metrics."})
     }finally{
       setIsLoadingTikTokMetrics(false)
     }
   }
-  async function chooseTikTokVideo(video:BackendTikTokVideo){
+  async function chooseTikTokVideo(video:ListedTikTokVideo){
     const duplicateIndex=socialEntries.TikTok.findIndex(entry=>tiktokVideoId(entry.url)===video.id)
     if(duplicateIndex>=0){
-      setTikTokVideosError(`This TikTok video is already in Post ${String(duplicateIndex+1).padStart(2,"0")}. Refresh its metrics there.`)
+      const entry=socialEntries.TikTok[duplicateIndex]
+      await refreshTikTokMetrics(entry.id,entry.url,video.campaignApplicationId??entry.campaignApplicationId,video.socialAccountId??entry.socialAccountId)
       return
     }
     setTikTokVideosError("")
@@ -376,12 +424,12 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
     setSocialEntries(current=>{
       const entries=[...current.TikTok]
       const emptyIndex=entries.findIndex(entry=>entry.id===id)
-      const selected:SocialPostEntry={id,url,views:null,likes:null,error:""}
+      const selected:SocialPostEntry={id,url,views:null,likes:null,error:"",campaignApplicationId:video.campaignApplicationId,socialAccountId:video.socialAccountId}
       if(emptyIndex>=0)entries[emptyIndex]=selected
       else entries.push(selected)
       return {...current,TikTok:entries}
     })
-    await refreshTikTokMetrics(id,url)
+    await refreshTikTokMetrics(id,url,video.campaignApplicationId,video.socialAccountId)
   }  async function showSocialMetrics(platform:SocialPlatform,id:string){
     const entry=socialEntries[platform].find(item=>item.id===id)
     if(!entry)return
@@ -408,7 +456,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
       updateSocialEntry(platform,id,{error:`This TikTok video is already in Post ${String(duplicateIndex+1).padStart(2,"0")}. Refresh its metrics there.`})
       return
     }
-    await refreshTikTokMetrics(id,normalizedUrl)
+    await refreshTikTokMetrics(id,normalizedUrl,entry.campaignApplicationId,entry.socialAccountId)
   }
   function fillSocialSample(platform:SocialPlatform,id:string){updateSocialEntry(platform,id,{url:platform==="TikTok"?"https://www.tiktok.com/@wayfarer.demo/video/7350000000000000001":"https://www.facebook.com/watch/?v=7350000000000000002",views:null,likes:null,error:""})}
   function addSocialEntry(platform:SocialPlatform){setSocialEntries(current=>({...current,[platform]:[...current[platform],{id:crypto.randomUUID(),url:"",views:null,likes:null,error:""}]}))}
@@ -459,14 +507,15 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
 
                 {isTikTok&&tiktokConnectMessage&&<p role="status" className="mb-3 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900">{tiktokConnectMessage}</p>}
                 {isTikTok&&backendMode&&<div className="mb-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-800">Your TikTok videos</p><p className="mt-1 text-[11px] text-slate-500">Load posts from the authorized account and use their live metrics.</p></div><Button type="button" variant="outline" size="sm" className="h-8 rounded-lg bg-white text-xs" disabled={isLoadingTikTokList} onClick={()=>void loadTikTokVideos(false)}><Video className="mr-1.5 size-3.5"/>{isLoadingTikTokList?"Loading videos...":"Load my videos"}</Button></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-800">Your TikTok videos</p><p className="mt-1 text-[11px] text-slate-500">Only videos with this campaign&apos;s tracking link appear here.</p></div><Button type="button" variant="outline" size="sm" className="h-8 rounded-lg bg-white text-xs" disabled={isLoadingTikTokList} onClick={()=>void loadTikTokVideos(false)}><Video className="mr-1.5 size-3.5"/>{isLoadingTikTokList?"Loading videos...":"Load my videos"}</Button></div>
                   {tiktokVideosError&&<p role="alert" className="mt-2 text-xs text-rose-700">{tiktokVideosError}</p>}
+                  {hasLoadedSavedTikTokVideos&&!isLoadingTikTokList&&!tiktokVideosError&&tiktokVideos.length===0&&<p className="mt-3 text-xs text-slate-500">No videos with this campaign&apos;s tracking link yet. Add the link to a TikTok video, then load again.</p>}
                   {tiktokVideos.length>0&&<div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">{tiktokVideos.map(video=>{
                     const selectedIndex=socialEntries.TikTok.findIndex(entry=>tiktokVideoId(entry.url)===video.id)
                     return <div key={video.id} className={`flex items-center gap-2 rounded-xl border bg-white p-2.5 shadow-sm ${selectedIndex>=0?"border-sky-300 ring-1 ring-sky-100":"border-slate-200"}`}>
                       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-950 text-white"><SocialPlatformLogo platform="TikTok" className="size-5"/></span>
                       <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-900">{video.title||video.description||`TikTok video ${video.id}`}</p><div className="mt-1.5 flex flex-wrap gap-1 whitespace-nowrap text-[10px] font-medium text-slate-600 min-[520px]:flex-nowrap"><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-sky-800"><Eye className="size-2.5"/>{video.viewCount?.toLocaleString()??"—"} views</span><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-rose-800"><Heart className="size-2.5"/>{video.likeCount?.toLocaleString()??"—"} likes</span><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-amber-800"><MessageCircle className="size-2.5"/>{video.commentCount?.toLocaleString()??"—"} comments</span><span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-800"><Share2 className="size-2.5"/>{video.shareCount?.toLocaleString()??"—"} shares</span></div></div>
-                      <Button type="button" size="xs" variant={selectedIndex>=0?"secondary":"outline"} className="h-6 shrink-0 px-1.5 text-[10px]" disabled={selectedIndex>=0||isLoadingTikTokMetrics} onClick={()=>void chooseTikTokVideo(video)}>{selectedIndex>=0?`Post ${String(selectedIndex+1).padStart(2,"0")}`:isLoadingTikTokMetrics?"Loading...":"Use video"}</Button>
+                      <Button type="button" size="xs" variant={selectedIndex>=0?"secondary":"outline"} className="h-6 shrink-0 px-1.5 text-[10px]" disabled={isLoadingTikTokMetrics} onClick={()=>void chooseTikTokVideo(video)}>{isLoadingTikTokMetrics?"Loading...":"Show metrics"}</Button>
                     </div>
                   })}</div>}
                   {tiktokVideosHasMore&&<Button type="button" variant="ghost" size="sm" className="mt-2 h-8 text-xs text-sky-800" disabled={isLoadingTikTokList} onClick={()=>void loadTikTokVideos(true)}>{isLoadingTikTokList?"Loading...":"Load more videos"}</Button>}

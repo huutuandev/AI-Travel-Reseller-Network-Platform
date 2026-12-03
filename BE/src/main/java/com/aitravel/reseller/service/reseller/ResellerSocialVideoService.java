@@ -4,6 +4,7 @@ import com.aitravel.reseller.dto.request.reseller.RegisterSocialVideoRequest;
 import com.aitravel.reseller.dto.request.reseller.RefreshTikTokVideoMetricsRequest;
 import com.aitravel.reseller.dto.respone.reseller.SocialVideoResponse;
 import com.aitravel.reseller.dto.respone.reseller.SocialVideoMetricsResponse;
+import com.aitravel.reseller.dto.respone.reseller.SavedTikTokVideoResponse;
 import com.aitravel.reseller.dto.respone.reseller.TikTokVideoItemResponse;
 import com.aitravel.reseller.dto.respone.reseller.TikTokVideoListResponse;
 import com.aitravel.reseller.entity.CampaignApplication;
@@ -11,14 +12,17 @@ import com.aitravel.reseller.entity.ResellerCampaignPost;
 import com.aitravel.reseller.entity.ResellerProfile;
 import com.aitravel.reseller.entity.SocialAccount;
 import com.aitravel.reseller.entity.SocialVideoMetricSnapshot;
+import com.aitravel.reseller.entity.TrackingLink;
 import com.aitravel.reseller.exception.ResourceNotFoundException;
 import com.aitravel.reseller.repository.CampaignApplicationRepository;
 import com.aitravel.reseller.repository.ResellerCampaignPostRepository;
 import com.aitravel.reseller.repository.ResellerProfileRepository;
 import com.aitravel.reseller.repository.SocialAccountRepository;
 import com.aitravel.reseller.repository.SocialVideoMetricSnapshotRepository;
+import com.aitravel.reseller.repository.TrackingLinkRepository;
 import com.aitravel.reseller.security.user.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,6 +34,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +50,41 @@ public class ResellerSocialVideoService {
     private final CampaignApplicationRepository applicationRepository;
     private final ResellerProfileRepository profileRepository;
     private final SocialVideoMetricSnapshotRepository snapshotRepository;
+    private final TrackingLinkRepository trackingLinkRepository;
     private final TikTokVideoService tikTokVideoService;
+    @Value("${app.tracking.base-url}")
+    private String trackingBaseUrl;
+
+    @Transactional(readOnly = true)
+    public List<SavedTikTokVideoResponse> listSavedTikTokVideos(UUID campaignApplicationId) {
+        UUID resellerId = currentResellerId();
+        applicationRepository.findByIdAndResellerId(campaignApplicationId, resellerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign application was not found"));
+        return trackingLinkRepository.findByCampaignApplicationIdAndResellerId(campaignApplicationId, resellerId)
+                .filter(link -> "ACTIVE".equals(link.getStatus()))
+                .map(link -> postRepository.findByCampaignApplicationIdAndTrackingLinkIdAndPlatformOrderByCreatedAtDesc(
+                        campaignApplicationId, link.getId(), "TIKTOK"))
+                .orElseGet(List::of).stream()
+                .map(post -> new SavedTikTokVideoResponse(
+                        post.getExternalVideoId(), post.getCaption(), post.getPostUrl(),
+                        post.getViewsCount(), post.getLikesCount(), post.getCommentsCount(),
+                        post.getSharesCount(), post.getCampaignApplication().getId(),
+                        post.getSocialAccount().getId()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public TikTokVideoListResponse listEligibleTikTokVideos(
+            UUID campaignApplicationId, int maxCount, Long cursor, UUID socialAccountId) {
+        TrackingLink trackingLink = requireActiveTrackingLink(campaignApplicationId, currentResellerId());
+        TikTokVideoListResponse page = socialAccountId == null
+                ? tikTokVideoService.listCurrentResellerVideos(maxCount, cursor)
+                : tikTokVideoService.listVideos(socialAccountId, maxCount, cursor);
+        page.setVideos(page.getVideos().stream()
+                .filter(video -> containsTrackingLink(video, trackingLink))
+                .toList());
+        return page;
+    }
 
     @Transactional
     public SocialVideoResponse register(RegisterSocialVideoRequest request) {
@@ -107,11 +146,15 @@ public class ResellerSocialVideoService {
         if (!"APPROVED".equals(application.getStatus())) {
             throw new IllegalStateException("Metrics can only be saved for an approved campaign application");
         }
+        TrackingLink trackingLink = requireActiveTrackingLink(application.getId(), resellerId);
 
         TikTokVideoListResponse page = request.socialAccountId() == null
                 ? tikTokVideoService.findCurrentResellerVideoPage(parsed.videoId())
                 : tikTokVideoService.findVideoPage(request.socialAccountId(), parsed.videoId());
         TikTokVideoItemResponse video = page.getVideos().get(0);
+        if (!containsTrackingLink(video, trackingLink)) {
+            throw new IllegalArgumentException("This TikTok video does not contain the campaign tracking link");
+        }
         if (video.getViewCount() == null || video.getLikeCount() == null
                 || video.getCommentCount() == null || video.getShareCount() == null) {
             throw new IllegalStateException("TikTok did not return all video engagement metrics");
@@ -133,6 +176,13 @@ public class ResellerSocialVideoService {
 
         Instant fetchedAt = Instant.now();
         post.setPostUrl(parsed.normalizedUrl());
+        post.setCampaignApplication(application);
+        post.setTrackingLink(trackingLink);
+        if (video.getTitle() != null && !video.getTitle().isBlank()) {
+            post.setCaption(video.getTitle());
+        } else if (video.getDescription() != null && !video.getDescription().isBlank()) {
+            post.setCaption(video.getDescription());
+        }
         post.setViewsCount(video.getViewCount());
         post.setLikesCount(video.getLikeCount());
         post.setCommentsCount(video.getCommentCount());
@@ -154,9 +204,23 @@ public class ResellerSocialVideoService {
                 .fetchStatus("SUCCESS")
                 .build());
 
-        return new SocialVideoMetricsResponse(saved.getId(), socialAccount.getId(),
+        return new SocialVideoMetricsResponse(saved.getId(), socialAccount.getId(), saved.getCaption(),
                 saved.getViewsCount(), saved.getLikesCount(), saved.getCommentsCount(),
                 saved.getSharesCount(), saved.getMetricsStatus(), fetchedAt);
+    }
+
+    private TrackingLink requireActiveTrackingLink(UUID campaignApplicationId, UUID resellerId) {
+        return trackingLinkRepository.findByCampaignApplicationIdAndResellerId(campaignApplicationId, resellerId)
+                .filter(link -> "ACTIVE".equals(link.getStatus()))
+                .orElseThrow(() -> new IllegalStateException("An active tracking link is required for this campaign"));
+    }
+
+    private boolean containsTrackingLink(TikTokVideoItemResponse video, TrackingLink trackingLink) {
+        String expectedUrl = trackingBaseUrl.replaceAll("/+$", "") + "/r/" + trackingLink.getTrackingCode();
+        String content = (video.getTitle() == null ? "" : video.getTitle()) + "\n"
+                + (video.getDescription() == null ? "" : video.getDescription());
+        return Pattern.compile(Pattern.quote(expectedUrl) + "(?![A-Za-z0-9_-])")
+                .matcher(content).find();
     }
 
     private ParsedVideo parseVideoUrl(String rawUrl) {

@@ -1,8 +1,10 @@
 package com.aitravel.reseller.controller.reseller;
 
 import com.aitravel.reseller.dto.request.reseller.RegisterSocialVideoRequest;
+import com.aitravel.reseller.dto.request.reseller.RefreshTikTokVideoMetricsRequest;
 import com.aitravel.reseller.dto.respone.ApiResponse;
 import com.aitravel.reseller.dto.respone.reseller.SocialVideoResponse;
+import com.aitravel.reseller.dto.respone.reseller.SocialVideoMetricsResponse;
 import com.aitravel.reseller.service.reseller.ResellerSocialVideoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -32,5 +34,12 @@ public class ResellerSocialVideoController {
     public ApiResponse<SocialVideoResponse> register(@Valid @RequestBody RegisterSocialVideoRequest request) {
         return ApiResponse.success("Social video registered; metrics are pending provider integration",
                 service.register(request));
+    }
+
+    @PostMapping("/metrics")
+    @Operation(summary = "Fetch TikTok metrics and create or refresh a campaign video")
+    public ApiResponse<SocialVideoMetricsResponse> refreshTikTokMetrics(
+            @Valid @RequestBody RefreshTikTokVideoMetricsRequest request) {
+        return ApiResponse.success("TikTok video metrics saved", service.refreshTikTokMetrics(request));
     }
 }

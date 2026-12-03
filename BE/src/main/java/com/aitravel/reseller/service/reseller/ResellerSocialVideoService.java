@@ -1,16 +1,22 @@
 package com.aitravel.reseller.service.reseller;
 
 import com.aitravel.reseller.dto.request.reseller.RegisterSocialVideoRequest;
+import com.aitravel.reseller.dto.request.reseller.RefreshTikTokVideoMetricsRequest;
 import com.aitravel.reseller.dto.respone.reseller.SocialVideoResponse;
+import com.aitravel.reseller.dto.respone.reseller.SocialVideoMetricsResponse;
+import com.aitravel.reseller.dto.respone.reseller.TikTokVideoItemResponse;
+import com.aitravel.reseller.dto.respone.reseller.TikTokVideoListResponse;
 import com.aitravel.reseller.entity.CampaignApplication;
 import com.aitravel.reseller.entity.ResellerCampaignPost;
 import com.aitravel.reseller.entity.ResellerProfile;
 import com.aitravel.reseller.entity.SocialAccount;
+import com.aitravel.reseller.entity.SocialVideoMetricSnapshot;
 import com.aitravel.reseller.exception.ResourceNotFoundException;
 import com.aitravel.reseller.repository.CampaignApplicationRepository;
 import com.aitravel.reseller.repository.ResellerCampaignPostRepository;
 import com.aitravel.reseller.repository.ResellerProfileRepository;
 import com.aitravel.reseller.repository.SocialAccountRepository;
+import com.aitravel.reseller.repository.SocialVideoMetricSnapshotRepository;
 import com.aitravel.reseller.security.user.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,6 +44,8 @@ public class ResellerSocialVideoService {
     private final SocialAccountRepository socialAccountRepository;
     private final CampaignApplicationRepository applicationRepository;
     private final ResellerProfileRepository profileRepository;
+    private final SocialVideoMetricSnapshotRepository snapshotRepository;
+    private final TikTokVideoService tikTokVideoService;
 
     @Transactional
     public SocialVideoResponse register(RegisterSocialVideoRequest request) {
@@ -83,6 +91,72 @@ public class ResellerSocialVideoService {
                 .build();
 
         return toResponse(postRepository.save(post));
+    }
+
+    @Transactional
+    public SocialVideoMetricsResponse refreshTikTokMetrics(RefreshTikTokVideoMetricsRequest request) {
+        UUID resellerId = currentResellerId();
+        ParsedVideo parsed = parseVideoUrl(request.postUrl());
+        if (!"TIKTOK".equals(parsed.platform())) {
+            throw new IllegalArgumentException("Only TikTok video metrics are available");
+        }
+
+        CampaignApplication application = applicationRepository
+                .findByIdAndResellerId(request.campaignApplicationId(), resellerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign application was not found"));
+        if (!"APPROVED".equals(application.getStatus())) {
+            throw new IllegalStateException("Metrics can only be saved for an approved campaign application");
+        }
+
+        TikTokVideoListResponse page = request.socialAccountId() == null
+                ? tikTokVideoService.findCurrentResellerVideoPage(parsed.videoId())
+                : tikTokVideoService.findVideoPage(request.socialAccountId(), parsed.videoId());
+        TikTokVideoItemResponse video = page.getVideos().get(0);
+        if (video.getViewCount() == null || video.getLikeCount() == null
+                || video.getCommentCount() == null || video.getShareCount() == null) {
+            throw new IllegalStateException("TikTok did not return all video engagement metrics");
+        }
+
+        SocialAccount socialAccount = socialAccountRepository
+                .findByIdAndResellerId(page.getSocialAccountId(), resellerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Linked TikTok account was not found"));
+        ResellerCampaignPost post = postRepository
+                .findBySocialAccountIdAndPlatformAndExternalVideoId(socialAccount.getId(), "TIKTOK", parsed.videoId())
+                .orElseGet(() -> ResellerCampaignPost.builder()
+                        .campaignApplication(application)
+                        .socialAccount(socialAccount)
+                        .postUrl(parsed.normalizedUrl())
+                        .platform("TIKTOK")
+                        .externalVideoId(parsed.videoId())
+                        .status("PUBLISHED")
+                        .build());
+
+        Instant fetchedAt = Instant.now();
+        post.setPostUrl(parsed.normalizedUrl());
+        post.setViewsCount(video.getViewCount());
+        post.setLikesCount(video.getLikeCount());
+        post.setCommentsCount(video.getCommentCount());
+        post.setSharesCount(video.getShareCount());
+        post.setMetricsSource("TIKTOK_API");
+        post.setMetricsStatus("SUCCESS");
+        post.setMetricsFetchedAt(fetchedAt);
+        post.setMetricsError(null);
+        ResellerCampaignPost saved = postRepository.save(post);
+
+        snapshotRepository.save(SocialVideoMetricSnapshot.builder()
+                .post(saved)
+                .viewsCount(video.getViewCount())
+                .likesCount(video.getLikeCount())
+                .commentsCount(video.getCommentCount())
+                .sharesCount(video.getShareCount())
+                .fetchedAt(fetchedAt)
+                .source("TIKTOK_API")
+                .fetchStatus("SUCCESS")
+                .build());
+
+        return new SocialVideoMetricsResponse(saved.getId(), socialAccount.getId(),
+                saved.getViewsCount(), saved.getLikesCount(), saved.getCommentsCount(),
+                saved.getSharesCount(), saved.getMetricsStatus(), fetchedAt);
     }
 
     private ParsedVideo parseVideoUrl(String rawUrl) {

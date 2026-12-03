@@ -25,8 +25,8 @@ public class ResellerTikTokOAuthController {
     @PreAuthorize("hasRole('RESELLER')")
     @SecurityRequirement(name = "BearerAuth")
     @Operation(summary = "Create a TikTok OAuth authorization URL")
-    public ApiResponse<TikTokOAuthUrlResponse> authorizationUrl() {
-        return ApiResponse.success("TikTok authorization URL created", service.createAuthorizationUrl());
+    public ApiResponse<TikTokOAuthUrlResponse> authorizationUrl(@RequestParam(required = false) String returnTo) {
+        return ApiResponse.success("TikTok authorization URL created", service.createAuthorizationUrl(returnTo));
     }
 
     @GetMapping("/callback")

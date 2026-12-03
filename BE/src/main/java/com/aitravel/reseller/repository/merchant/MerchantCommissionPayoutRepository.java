@@ -149,6 +149,8 @@ public class MerchantCommissionPayoutRepository {
                 SELECT
                     cm.id,
                     cm.status,
+                    cm.reseller_id,
+                    cm.currency,
                     b.booking_status,
                     EXISTS (
                         SELECT 1
@@ -170,6 +172,8 @@ public class MerchantCommissionPayoutRepository {
                 (rs, rowNum) -> new CommissionState(
                         rs.getObject("id", UUID.class),
                         rs.getString("status"),
+                        rs.getObject("reseller_id", UUID.class),
+                        rs.getString("currency").trim(),
                         rs.getString("booking_status"),
                         rs.getBoolean("has_payout_item")
                 )
@@ -206,10 +210,10 @@ public class MerchantCommissionPayoutRepository {
     }
 
     /**
-     * Tạo commission idempotent cho booking vừa được duyệt conversion.
+     * Tạo commission idempotent cho booking đã hoàn tất.
      * Currency của FIXED_AMOUNT lấy từ campaign tại thời điểm tạo commission.
      */
-    public void createCommissionForApprovedBooking(
+    public void createCommissionForCompletedBooking(
             UUID merchantId,
             UUID bookingId
     ) {
@@ -250,7 +254,7 @@ public class MerchantCommissionPayoutRepository {
                 JOIN travel_v2.campaigns c ON c.id = ca.campaign_id
                 WHERE b.id = :bookingId
                   AND b.merchant_id = :merchantId
-                  AND b.booking_status = 'CONFIRMED'
+                  AND b.booking_status = 'COMPLETED'
                   AND (
                       ca.commission_type_snapshot = 'PERCENTAGE'
                       OR (
@@ -301,6 +305,8 @@ public class MerchantCommissionPayoutRepository {
                 SELECT
                     cm.id,
                     cm.status,
+                    cm.reseller_id,
+                    cm.currency,
                     b.booking_status,
                     EXISTS (
                         SELECT 1
@@ -322,6 +328,8 @@ public class MerchantCommissionPayoutRepository {
                 (rs, rowNum) -> new CommissionState(
                         rs.getObject("id", UUID.class),
                         rs.getString("status"),
+                        rs.getObject("reseller_id", UUID.class),
+                        rs.getString("currency").trim(),
                         rs.getString("booking_status"),
                         rs.getBoolean("has_payout_item")
                 )
@@ -845,6 +853,8 @@ public class MerchantCommissionPayoutRepository {
     public record CommissionState(
             UUID id,
             String status,
+            UUID resellerId,
+            String currency,
             String bookingStatus,
             boolean hasPayoutItem
     ) {}

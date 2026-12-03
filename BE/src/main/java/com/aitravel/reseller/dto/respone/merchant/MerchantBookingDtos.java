@@ -60,6 +60,6 @@ public final class MerchantBookingDtos {
                 String conversionStatus,
                 String bookingStatus,
                 Instant updatedAt,
-                boolean commissionVerified
+                boolean commissionCreated
         ) {}
 }

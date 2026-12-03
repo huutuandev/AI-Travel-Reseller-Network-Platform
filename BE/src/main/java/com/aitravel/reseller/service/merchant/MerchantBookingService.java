@@ -6,6 +6,18 @@ import com.aitravel.reseller.exception.ResourceNotFoundException;
 import com.aitravel.reseller.repository.MerchantRepository;
 import com.aitravel.reseller.repository.merchant.MerchantBookingQueryRepository;
 import com.aitravel.reseller.security.user.CustomUserDetails;
+import com.aitravel.reseller.dto.request.merchant.MerchantBookingCreateRequest;
+import com.aitravel.reseller.entity.Booking;
+import com.aitravel.reseller.entity.Campaign;
+import com.aitravel.reseller.entity.CampaignApplication;
+import com.aitravel.reseller.entity.Product;
+import com.aitravel.reseller.entity.TrackingLink;
+import com.aitravel.reseller.entity.User;
+import com.aitravel.reseller.repository.BookingRepository;
+import com.aitravel.reseller.repository.ProductRepository;
+import com.aitravel.reseller.repository.TrackingLinkRepository;
+import com.aitravel.reseller.repository.UserRepository;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -33,6 +45,10 @@ public class MerchantBookingService {
     private final MerchantBookingQueryRepository bookingRepository;
     private final MerchantRepository merchantRepository;
     private final MerchantCommissionPayoutRepository financeRepository;
+    private final BookingRepository bookingJpaRepository;
+    private final ProductRepository productRepository;
+    private final TrackingLinkRepository trackingLinkRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public MerchantBookingDtos.PageResponse list(
@@ -298,16 +314,8 @@ public class MerchantBookingService {
                         );
                 }
 
-                boolean commissionVerified = false;
-                if ("APPROVE".equals(decision)) {
-                        financeRepository.createCommissionForApprovedBooking(
-                                merchant.getId(),
-                                bookingId
-                        );
-
-                        // Repository chỉ trả về khi đã xác minh commission tồn tại.
-                        commissionVerified = true;
-                        } else if ("REVERSE".equals(decision)) {
+                boolean commissionCreated = false;
+                if ("REVERSE".equals(decision)) {
                         financeRepository.reverseCommissionForBooking(
                                 merchant.getId(),
                                 bookingId
@@ -328,7 +336,7 @@ public class MerchantBookingService {
                         conversionStatus,
                         updatedBooking.bookingStatus(),
                         updatedBooking.updatedAt(),
-                        commissionVerified
+                        commissionCreated
                 );
         }
 
@@ -342,5 +350,119 @@ public class MerchantBookingService {
                         "Unsupported booking status: " + bookingStatus
                 );
         };
+        }
+
+        @Transactional
+        public MerchantBookingDtos.BookingItem create(
+                MerchantBookingCreateRequest request,
+                CustomUserDetails user
+        ) {
+        Merchant merchant = requireActiveMerchant(user);
+
+        if (request == null) {
+                throw new IllegalArgumentException("Request body is required");
+        }
+
+        Product product = productRepository
+                .findByMerchantIdAndId(merchant.getId(), request.productId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+
+        TrackingLink trackingLink = null;
+        if (request.trackingCode() != null && !request.trackingCode().isBlank()) {
+                trackingLink = trackingLinkRepository
+                        .findByTrackingCode(request.trackingCode().trim())
+                        .orElseThrow(() -> new ResourceNotFoundException("Tracking link not found"));
+
+                CampaignApplication application = trackingLink.getCampaignApplication();
+                Campaign campaign = application.getCampaign();
+
+                if (!"APPROVED".equals(application.getStatus())) {
+                throw new IllegalStateException(
+                        "The reseller's campaign application is not approved"
+                );
+                }
+
+                boolean sameProduct = campaign.getProduct().getId().equals(product.getId());
+                boolean sameMerchant = campaign.getProduct()
+                        .getMerchant()
+                        .getId()
+                        .equals(merchant.getId());
+
+                if (!sameProduct || !sameMerchant) {
+                throw new IllegalArgumentException(
+                        "Tracking link does not belong to this merchant's product"
+                );
+                }
+        }
+
+        User customer = null;
+        if (request.customerId() != null) {
+                customer = userRepository.findById(request.customerId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+        }
+
+        Booking booking = Booking.builder()
+                .merchant(merchant)
+                .customer(customer)
+                .product(product)
+                .trackingLink(trackingLink)
+                .totalAmount(request.totalAmount())
+                .currency(product.getCurrency())
+                .bookingStatus("CONFIRMED")
+                .build();
+
+        booking = bookingJpaRepository.saveAndFlush(booking);
+
+        return bookingRepository.findDetailForMerchant(merchant.getId(), booking.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        }
+
+        @Transactional
+        public MerchantBookingDtos.BookingItem complete(
+                UUID bookingId,
+                CustomUserDetails user
+        ) {
+        Merchant merchant = requireActiveMerchant(user);
+
+        MerchantBookingDtos.BookingItem current = bookingRepository
+                .findDetailForMerchant(merchant.getId(), bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+
+        if ("COMPLETED".equals(current.bookingStatus())) {
+                if (current.trackingLinkId() != null) {
+                        financeRepository.createCommissionForCompletedBooking(
+                                merchant.getId(),
+                                bookingId
+                        );
+                }
+                return current;
+        }
+
+        if (!"CONFIRMED".equals(current.bookingStatus())) {
+                throw new IllegalStateException(
+                        "Only CONFIRMED bookings can be marked COMPLETED"
+                );
+        }
+
+        int updated = bookingRepository.transitionToCompleted(
+                merchant.getId(),
+                bookingId
+        );
+
+        if (updated != 1) {
+                throw new IllegalStateException(
+                        "Booking status changed concurrently; reload and try again"
+                );
+        }
+
+        if (current.trackingLinkId() != null) {
+                financeRepository.createCommissionForCompletedBooking(
+                        merchant.getId(),
+                        bookingId
+                );
+        }
+
+        return bookingRepository.findDetailForMerchant(merchant.getId(), bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
         }
 }

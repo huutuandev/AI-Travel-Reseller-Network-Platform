@@ -330,4 +330,25 @@ public class MerchantBookingQueryRepository {
                         .addValue("targetBookingStatus", targetBookingStatus)
         );
     }
+
+    public int transitionToCompleted(
+                UUID merchantId,
+                UUID bookingId
+        ) {
+        String sql = """
+                UPDATE travel_v2.bookings
+                SET booking_status = 'COMPLETED',
+                        updated_at = NOW()
+                WHERE merchant_id = :merchantId
+                AND id = :bookingId
+                AND booking_status = 'CONFIRMED'
+                """;
+
+        return jdbc.update(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("merchantId", merchantId)
+                        .addValue("bookingId", bookingId)
+        );
+    }
 }

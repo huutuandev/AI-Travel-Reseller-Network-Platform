@@ -6,11 +6,13 @@ import com.aitravel.reseller.security.user.CustomUserDetails;
 import com.aitravel.reseller.service.merchant.MerchantBookingService;
 import com.aitravel.reseller.dto.request.merchant.MerchantBookingWebhookDtos;
 import com.aitravel.reseller.service.merchant.MerchantBookingWebhookService;
+import com.aitravel.reseller.dto.request.merchant.MerchantBookingCreateRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -129,6 +131,7 @@ public class MerchantBookingController {
                 description = """
                         Approval changes booking_status from PENDING to CONFIRMED.
                         Rejection changes booking_status from PENDING to CANCELLED.
+                        Commission is created only after an attributed booking is COMPLETED.
                         """
                 )
                 public ApiResponse<MerchantBookingDtos.ConversionReviewResponse>
@@ -144,9 +147,7 @@ public class MerchantBookingController {
                 String message;
 
                 if ("APPROVED".equals(result.conversionStatus())) {
-                        message = result.commissionVerified()
-                                ? "Conversion approved; commission was verified successfully"
-                                : "Conversion approval failed because commission was not verified";
+                        message = "Conversion approved; commission will be created when the booking is marked COMPLETED";
                 } else if ("REJECTED".equals(result.conversionStatus())) {
                         message = "Conversion rejected; no commission was created";
                 } else {
@@ -206,4 +207,35 @@ public class MerchantBookingController {
         );
         }
 
+        @PreAuthorize("hasRole('MERCHANT')")
+        @SecurityRequirement(name = "BearerAuth")
+        @PostMapping
+        @ResponseStatus(HttpStatus.CREATED)
+        @Operation(summary = "Create a booking manually")
+        public ApiResponse<MerchantBookingDtos.BookingItem> create(
+                @Valid @RequestBody MerchantBookingCreateRequest request,
+                @AuthenticationPrincipal CustomUserDetails user
+        ) {
+        return ApiResponse.success(
+                "Booking created",
+                service.create(request, user)
+        );
+        }
+
+        @PreAuthorize("hasRole('MERCHANT')")
+        @SecurityRequirement(name = "BearerAuth")
+        @PostMapping("/{bookingId}/complete")
+        @Operation(
+                summary = "Manually complete a confirmed booking",
+                description = "If the booking has a valid reseller tracking link, completing it creates its PENDING commission."
+        )
+        public ApiResponse<MerchantBookingDtos.BookingItem> complete(
+                @PathVariable UUID bookingId,
+                @AuthenticationPrincipal CustomUserDetails user
+        ) {
+        return ApiResponse.success(
+                "Booking marked as completed",
+                service.complete(bookingId, user)
+        );
+        }
 }

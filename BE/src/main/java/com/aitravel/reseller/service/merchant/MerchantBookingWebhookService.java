@@ -152,14 +152,9 @@ public class MerchantBookingWebhookService {
             );
         }
 
-        // Chỉ booking có tracking link mới được tính là conversion.
+        // Chỉ xử lý reverse commission ở webhook refund; commission chỉ được tạo khi booking hoàn tất.
         if (booking.trackingLinkId() != null) {
-            if (request.event() == Event.PAYMENT_CONFIRMED) {
-                financeRepository.createCommissionForApprovedBooking(
-                        merchant.getId(),
-                        booking.bookingId()
-                );
-            } else if (request.event() == Event.PAYMENT_REFUNDED) {
+            if (request.event() == Event.PAYMENT_REFUNDED) {
                 financeRepository.reverseCommissionForBooking(
                         merchant.getId(),
                         booking.bookingId()

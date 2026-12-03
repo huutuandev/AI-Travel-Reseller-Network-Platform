@@ -121,10 +121,10 @@ public class MerchantCommissionPayoutService {
         }
 
         String targetStatus = normalize(request.status());
-        if (!Set.of("APPROVED", "PAYABLE", "CANCELLED", "REVERSED")
+        if (!Set.of("PAYABLE", "CANCELLED", "REVERSED")
                 .contains(targetStatus)) {
             throw new IllegalArgumentException(
-                    "status must be APPROVED, PAYABLE, CANCELLED, or REVERSED"
+                    "status must be PAYABLE, CANCELLED, or REVERSED"
             );
         }
 
@@ -165,6 +165,15 @@ public class MerchantCommissionPayoutService {
             throw new IllegalStateException(
                     "Commission status changed concurrently; reload and try again"
             );
+        }
+
+        if ("PAYABLE".equals(targetStatus)) {
+            UUID payoutId = repository.createPayout(
+                    merchant.getId(),
+                    current.resellerId(),
+                    current.currency()
+            );
+            repository.addCommissionToPayout(payoutId, commissionId);
         }
 
         return repository.findCommission(merchant.getId(), commissionId)
@@ -344,13 +353,14 @@ public class MerchantCommissionPayoutService {
             );
         }
 
+        long payoutItemCount = 0;
         if ("COMPLETED".equals(targetStatus)) {
-            long itemCount = repository.countPayoutItems(
+            payoutItemCount = repository.countPayoutItems(
                     merchant.getId(),
                     payoutId
             );
 
-            if (itemCount == 0) {
+            if (payoutItemCount == 0) {
                 throw new IllegalStateException(
                         "An empty payout cannot be completed"
                 );
@@ -361,9 +371,9 @@ public class MerchantCommissionPayoutService {
                     payoutId
             );
 
-            if (paidCount != itemCount) {
+            if (paidCount != payoutItemCount) {
                 throw new IllegalStateException(
-                        "Not all payout commissions are PAYABLE; payout was not completed"
+                        "Not all payout commissions could be marked PAID; payout completion was rolled back"
                 );
             }
         }
@@ -434,12 +444,8 @@ public class MerchantCommissionPayoutService {
             String bookingStatus,
             String targetStatus
     ) {
-        if ("PENDING".equals(currentStatus)
-                && "APPROVED".equals(targetStatus)) {
-            return true;
-        }
-
-        if ("APPROVED".equals(currentStatus)
+        if (("PENDING".equals(currentStatus)
+                || "APPROVED".equals(currentStatus))
                 && "PAYABLE".equals(targetStatus)) {
             return "COMPLETED".equals(bookingStatus);
         }

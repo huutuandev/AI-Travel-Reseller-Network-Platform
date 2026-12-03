@@ -78,13 +78,14 @@ public class MerchantCommissionPayoutController {
 
     @PatchMapping("/commissions/{commissionId}/status")
     @Operation(
-            summary = "Approve, make payable, cancel, or reverse a commission",
+            summary = "Make a completed booking's commission payable, cancel, or reverse it",
             description = """
-                    PENDING -> APPROVED.
-                    APPROVED -> PAYABLE only when its booking is COMPLETED.
+                    A commission is created as PENDING only when its attributed booking becomes COMPLETED.
+                    PENDING -> PAYABLE only when its booking is COMPLETED; this automatically creates a payout.
+                    Legacy APPROVED commissions can also move to PAYABLE if their booking is COMPLETED.
                     Cancellation requires a CANCELLED booking.
                     Reversal requires a REFUNDED booking.
-                    Commission status PAID is set only when its payout is completed.
+                    Marking a payout COMPLETED first marks its commissions PAID in the same transaction.
                     """
     )
     public ApiResponse<MerchantFinanceDtos.CommissionItem>
@@ -167,7 +168,8 @@ public class MerchantCommissionPayoutController {
             description = """
                     PROCESSING -> COMPLETED or FAILED.
                     FAILED -> PROCESSING retries the same payout batch.
-                    Mark COMPLETED only after the external payment has succeeded.
+                    Mark COMPLETED only after the external payment has succeeded. All payout commissions
+                    must be PAYABLE; they are changed to PAID before the payout is marked COMPLETED.
                     """
     )
     public ApiResponse<MerchantFinanceDtos.PayoutDetail> changePayoutStatus(

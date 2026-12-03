@@ -1,7 +1,7 @@
 import {
-  Activity, BadgeDollarSign, BarChart3, Bot, Compass,
-  FileCheck2, LayoutDashboard, Link2, Package, Palette, Settings2, ShoppingBag,
-  Store, Users, Video, Wallet,
+  Activity, BadgeDollarSign, BarChart3, Bot, CalendarDays, Compass,
+  FileCheck2, FileText, HandCoins, LayoutDashboard, Link2, Package,
+  Palette, Settings2, ShoppingBag, Store, Ticket, Users, Video, Wallet,
 } from "lucide-react"
 import type { UserRole } from "@/lib/mock-auth"
 
@@ -16,9 +16,15 @@ export const roleNavigation: Record<UserRole, { label: string; icon: typeof Layo
     { label: "Sản phẩm", icon: Package, href: "/tenant/products" },
     { label: "Chiến dịch", icon: Compass, href: "/tenant/campaigns" },
     { label: "Cộng tác viên", icon: Users, href: "/tenant/resellers" },
-    { label: "Theo dõi và ghi nhận", icon: Activity, href: "/tenant/tracking-attribution" },
+    { label: "Theo dõi ghi nhận", icon: Activity, href: "/tenant/tracking-attribution" },
+    { label: "Đơn đặt dịch vụ", icon: CalendarDays, href: "/tenant/bookings" },
     { label: "Hoa hồng", icon: Wallet, href: "/tenant/commissions" },
     { label: "Duyệt chuyển đổi", icon: FileCheck2, href: "/tenant/conversion-review" },
+    { label: "Chi trả", icon: HandCoins, href: "/tenant/payouts" },
+    { label: "Mã ưu đãi", icon: Ticket, href: "/tenant/vouchers" },
+    { label: "Tài liệu trợ lý", icon: FileText, href: "/tenant/knowledge-documents" },
+    { label: "Báo cáo chiến dịch", icon: BarChart3, href: "/tenant/campaign-reports" },
+    { label: "Báo cáo cộng tác viên", icon: BarChart3, href: "/tenant/reseller-reports" },
     { label: "Nội dung AI", icon: Bot, href: "/tenant/ai-content" },
     { label: "Thư viện video", icon: Video, href: "/tenant/video-library" },
     { label: "Duyệt nội dung AI", icon: FileCheck2, href: "/tenant/ai-content-review" },

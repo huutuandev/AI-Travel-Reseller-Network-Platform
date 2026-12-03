@@ -7,6 +7,13 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET search_path TO travel_v2, public
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
 
   # Cấu hình Hibernate/JPA cho PostgreSQL
   jpa:
@@ -75,6 +82,10 @@ app:
       client-secret: ${TIKTOK_CLIENT_SECRET:}
       redirect-uri: ${TIKTOK_REDIRECT_URI:}
   social-token-encryption-key: ${SOCIAL_TOKEN_ENCRYPTION_KEY:}
+
+merchant:
+  webhook:
+    master-secret: ${MERCHANT_WEBHOOK_MASTER_SECRET:}
 
 server:
   port: ${SERVER_PORT:8080} # Port của ứng dụng Spring Boot

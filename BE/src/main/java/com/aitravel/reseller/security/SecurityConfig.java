@@ -56,9 +56,12 @@ public class SecurityConfig {
                                 "/api/v1/auth/**",
                                 "/api/v1/merchant/onboarding/**")
                         .permitAll()
+                        .requestMatchers("/api/v1/public/tracking-links/**")
+                        .permitAll()
                         .requestMatchers("/api/v1/reseller/social-accounts/tiktok/callback")
                         .permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/merchant/bookings/webhook").permitAll()
                         .anyRequest().authenticated());
 
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

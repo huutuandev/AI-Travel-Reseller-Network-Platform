@@ -1,4 +1,5 @@
 import { getDemoSession, saveDemoSession, type DemoSession, type UserRole } from "@/lib/mock-auth"
+import { BACKEND_ACCESS_TOKEN_KEY, BACKEND_REFRESH_TOKEN_KEY } from "@/lib/backend-api"
 
 
 export type ApiEnvelope<T> = { success: boolean; message: string; data: T }
@@ -37,20 +38,42 @@ function decodeSession(tokens: AuthTokens): DemoSession {
   const role: UserRole | null = roles.some((value) => ["ROLE_ADMIN", "PLATFORM_ADMIN"].includes(value)) ? "platform-admin" : roles.some((value) => ["ROLE_MERCHANT", "ROLE_TENANT", "MERCHANT"].includes(value)) ? "tenant" : roles.some((value) => ["ROLE_RESELLER", "RESELLER"].includes(value)) ? "reseller" : null
   if (!role) throw new Error("Account does not have the Merchant role.")
   const email = claims.sub ?? ""
-  return { id: claims.id ?? email, email, name: email.split("@")[0] || "Merchant", role, title: role === "tenant" ? "Merchant administrator" : role === "platform-admin" ? "Platform administrator" : "Travel partner", status: "active", accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
+  return { id: claims.id ?? email, email, name: email.split("@")[0] || "Merchant", role, title: role === "tenant" ? "Merchant administrator" : role === "platform-admin" ? "Platform administrator" : "Travel partner", status: "active", authMode: "backend", accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
 }
-export function saveMerchantAuth(tokens: AuthTokens, displayName?: string) { const session = decodeSession(tokens); if (displayName?.trim()) session.name = displayName.trim(); saveDemoSession(session); return session }
+export function saveMerchantAuth(tokens: AuthTokens, displayName?: string) {
+  const session = decodeSession(tokens)
+  if (displayName?.trim()) session.name = displayName.trim()
+  if (session.role === "reseller") {
+    window.sessionStorage.setItem(BACKEND_ACCESS_TOKEN_KEY, tokens.accessToken)
+    window.sessionStorage.setItem(BACKEND_REFRESH_TOKEN_KEY, tokens.refreshToken)
+    delete session.accessToken
+    delete session.refreshToken
+  } else {
+    window.sessionStorage.removeItem(BACKEND_ACCESS_TOKEN_KEY)
+    window.sessionStorage.removeItem(BACKEND_REFRESH_TOKEN_KEY)
+  }
+  saveDemoSession(session)
+  return session
+}
+
+async function refreshMerchantSession(refreshToken: string) {
+  const tokens = await parseEnvelope<AuthTokens>(await fetch("/api/backend/api/v1/auth/refresh", {
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ refreshToken }), cache: "no-store",
+  }))
+  return saveMerchantAuth(tokens)
+}
 
 async function authenticatedRequest<T>(path: string, init: RequestInit = {}, mayRefresh = true): Promise<T> {
-  let session = getDemoSession()
+  const session = getDemoSession()
   if (!session?.accessToken) throw new Error("No backend login session. Please sign in again.")
   const headers = new Headers(init.headers); headers.set("Accept", "application/json")
   if (!(init.body instanceof FormData)) headers.set("Content-Type", "application/json")
   headers.set("Authorization", `Bearer ${session.accessToken}`)
   const response = await fetch(`/api/backend/api/v1/merchant${path}`, { ...init, headers, cache: "no-store" })
   if (response.status === 401 && mayRefresh && session.refreshToken) {
-    const refreshed = await parseEnvelope<AuthTokens>(await fetch("/api/backend/api/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ refreshToken: session.refreshToken }), cache: "no-store" }))
-    session = decodeSession(refreshed); saveDemoSession(session); return authenticatedRequest<T>(path, init, false)
+    await refreshMerchantSession(session.refreshToken)
+    return authenticatedRequest<T>(path, init, false)
   }
   return parseEnvelope<T>(response)
 }
@@ -64,7 +87,62 @@ async function authenticatedFile(path: string): Promise<Blob> {
 const qs = (params: Record<string, string | number | undefined>) => { const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== "") query.set(key, String(value)) }); const result = query.toString(); return result ? `?${result}` : "" }
 const body = (method: string, data: unknown): RequestInit => ({ method, body: JSON.stringify(data) })
 
+export type ProductVideo = {
+  id: string
+  fileName: string
+  thumbnailUrl: string | null
+  sizeBytes: number
+  durationSeconds: number
+}
+export type ProductVideoList = { videos: ProductVideo[]; maxBytes: number }
+export type ProductVideoDelivery = { url: string }
+export type MerchantVideoLibrary = {
+  maxBytes: number
+  products: { productId: string; productTitle: string; video: ProductVideo | null }[]
+}
+
+const videoPath = (productId: string, videoId?: string) =>
+  `/products/${encodeURIComponent(productId)}/videos${videoId ? `/${encodeURIComponent(videoId)}` : ""}`
+
+async function uploadProductVideo(productId: string, videoId: string | undefined, file: File, onProgress: (value: number) => void) {
+  const session = getDemoSession()
+  if (!session?.accessToken) throw new Error("Vui lòng đăng nhập lại.")
+  const form = new FormData()
+  form.append("file", file)
+  const send = (token: string) => new Promise<XMLHttpRequest>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(videoId ? "PUT" : "POST", `/api/backend/api/v1/merchant${videoPath(productId, videoId)}`)
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`)
+    xhr.responseType = "json"
+    xhr.timeout = 600_000
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.floor(event.loaded / event.total * 100))
+    }
+    xhr.onload = () => resolve(xhr)
+    xhr.onerror = () => reject(new Error("Mất kết nối khi tải video."))
+    xhr.ontimeout = () => reject(new Error("Đã hết thời gian chờ tải video."))
+    xhr.send(form)
+  })
+  let result = await send(session.accessToken)
+  if (result.status === 401 && session.refreshToken) {
+    const refreshed = await refreshMerchantSession(session.refreshToken)
+    if (!refreshed.accessToken) throw new Error("Vui lòng đăng nhập lại.")
+    onProgress(0)
+    result = await send(refreshed.accessToken)
+  }
+  const envelope = result.response as ApiEnvelope<ProductVideo> | null
+  if (result.status < 200 || result.status >= 300 || !envelope?.success) {
+    throw new Error(envelope?.message || `Không thể tải video lên (${result.status}).`)
+  }
+  return envelope.data
+}
+
 export const merchantApi = {
+  videoLibrary: () => authenticatedRequest<MerchantVideoLibrary>("/video-library"),
+  productVideos: (id: string) => authenticatedRequest<ProductVideoList>(videoPath(id)),
+  playProductVideo: (id: string, videoId: string) => authenticatedRequest<ProductVideoDelivery>(`${videoPath(id, videoId)}/play`),
+  uploadProductVideo,
+  deleteProductVideo: (id: string, videoId: string) => authenticatedRequest<void>(videoPath(id, videoId), { method: "DELETE" }),
   register: (draft: MerchantRegistrationDraft) => publicMerchantRequest<void>("/onboarding/register", body("POST", draft)),
   resendOtp: (email: string) => publicMerchantRequest<void>("/onboarding/resend-otp", body("POST", { email })),
   verifyOtp: (email: string, otp: string) => publicMerchantRequest<MerchantOtpResult>("/onboarding/verify-otp", body("POST", { email, otp })),

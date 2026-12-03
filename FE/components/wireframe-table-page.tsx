@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowUpRight, Check, ChevronDown, ChevronUp, Copy, Search, Trophy, Users, Video, Wallet } from "lucide-react"

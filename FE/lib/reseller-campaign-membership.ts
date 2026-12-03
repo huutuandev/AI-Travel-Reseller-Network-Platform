@@ -2,7 +2,8 @@
 
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react"
 import { getDemoSession } from "@/lib/mock-auth"
-import { resellerApi, type ResellerCampaign } from "@/lib/reseller-api"
+import { getBackendAccessToken } from "@/lib/backend-api"
+import { resellerApi, type BackendApplication, type BackendCampaign } from "@/lib/reseller-api"
 
 export type CampaignMembership = {
   status: "Pending" | "Active"
@@ -20,7 +21,7 @@ const defaultMemberships: CampaignMembershipMap = {
 type MembershipContextValue = {
   memberships: CampaignMembershipMap
   campaignIds: Record<string, string>
-  campaigns: ResellerCampaign[]
+  campaigns: BackendCampaign[]
   loading: boolean
   error: string
   requestToJoin: (campaignName: string) => Promise<void>
@@ -39,7 +40,7 @@ export function ResellerCampaignMembershipProvider({ children }: { children: Rea
   const [hasBackendSession, setHasBackendSession] = useState(false)
   const [memberships, setMemberships] = useState<CampaignMembershipMap>(defaultMemberships)
   const [campaignIds, setCampaignIds] = useState<Record<string, string>>({})
-  const [campaigns, setCampaigns] = useState<ResellerCampaign[]>([])
+  const [campaigns, setCampaigns] = useState<BackendCampaign[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -48,7 +49,10 @@ export function ResellerCampaignMembershipProvider({ children }: { children: Rea
     setLoading(true)
     setError("")
     try {
-      const [availableCampaigns, applications] = await Promise.all([resellerApi.campaigns(), resellerApi.applications()])
+      const [availableCampaigns, applications] = await Promise.all([
+        resellerApi<BackendCampaign[]>("campaigns"),
+        resellerApi<BackendApplication[]>("campaigns/applications"),
+      ])
       const ids = Object.fromEntries(availableCampaigns.map((campaign) => [campaign.title, campaign.id]))
       const next: CampaignMembershipMap = {}
       for (const application of applications) {
@@ -73,7 +77,7 @@ export function ResellerCampaignMembershipProvider({ children }: { children: Rea
 
   useEffect(() => {
     const session = getDemoSession()
-    const isBackendReseller = Boolean(session?.accessToken && session.role === "reseller")
+    const isBackendReseller = Boolean(getBackendAccessToken() && session?.role === "reseller")
     setHasBackendSession(isBackendReseller)
     if (isBackendReseller) {
       setMemberships({})
@@ -92,7 +96,7 @@ export function ResellerCampaignMembershipProvider({ children }: { children: Rea
     if (hasBackendSession) {
       const campaignId = campaignIds[campaignName] ?? campaigns.find((campaign) => campaign.title === campaignName)?.id
       if (!campaignId) throw new Error("Không tìm thấy mã chiến dịch từ API. Vui lòng tải lại danh sách chiến dịch.")
-      const result = await resellerApi.apply(campaignId)
+      const result = await resellerApi<{ appliedAt: string }>(`campaigns/${campaignId}/applications`, { method: "POST" })
       setMemberships((current) => ({ ...current, [campaignName]: { status: "Pending", joinedAt: formatAppliedDate(result.appliedAt), campaignId } }))
       return
     }

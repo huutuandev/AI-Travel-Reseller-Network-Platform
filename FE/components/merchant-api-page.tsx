@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive } from "lucide-react"
+import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive, Copy, Check } from "lucide-react"
 
 export type MerchantResource = "products" | "campaigns" | "resellers" | "tracking-attribution" | "commissions" | "conversion-review" | "bookings" | "payouts" | "vouchers" | "knowledge-documents" | "campaign-reports" | "reseller-reports"
 type Resource = MerchantResource
@@ -131,6 +131,7 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   const [selected, setSelected] = useState<AnyRow | null>(null)
   const [editing, setEditing] = useState<AnyRow | null>(null)
   const [docFile, setDocFile] = useState<File | null>(null)
+  const [copiedTrackingLink, setCopiedTrackingLink] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true); setError("")
@@ -185,6 +186,15 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Thao tác chưa thực hiện được.") }
     finally { setBusy(false) }
   }
+  async function copyTrackingLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedTrackingLink(url)
+      window.setTimeout(() => setCopiedTrackingLink(""), 1600)
+    } catch {
+      setError("Trình duyệt không cho phép sao chép liên kết.")
+    }
+  }
   function buildPayload(data: FormData) {
     const raw: AnyRow = Object.fromEntries(data.entries())
     for (const key of ["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"]) raw[key] = raw[key] === "" ? null : Number(raw[key])
@@ -215,7 +225,16 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
       buttons.push(<Button key={`reject-${row.bookingId}`} size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.reviewConversion(String(row.bookingId), "REJECT"), "Đã từ chối chuyển đổi.")}>Từ chối</Button>)
     }
     if (slug === "commissions") buttons.push(<select key="status" aria-label="Trạng thái hoa hồng" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setCommissionStatus(String(row.commissionId), e.target.value), "Đã cập nhật trạng thái hoa hồng."); e.target.value = "" }}><option value="">Cập nhật</option>{["APPROVED","PAYABLE","CANCELLED","REVERSED"].map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>)
-    if (slug === "resellers") (row.campaignApplications ?? []).forEach((application: AnyRow, applicationIndex: number) => buttons.push(<select key={`${String(application.applicationId ?? "application")}-${applicationIndex}`} aria-label="Trạng thái tham gia chiến dịch" defaultValue={application.applicationStatus} className="h-8 rounded-md border px-2 text-xs" onChange={(e) => void run(() => merchantApi.setApplicationStatus(String(application.applicationId), e.target.value), "Đã cập nhật yêu cầu tham gia.")}>{["APPROVED","REJECTED","SUSPENDED"].map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>))
+    if (slug === "resellers") (row.campaignApplications ?? []).forEach((application: AnyRow, applicationIndex: number) => {
+      const applicationStatus = String(application.applicationStatus ?? "").toUpperCase()
+      const trackingUrl = application.trackingLink?.trackingUrl as string | undefined
+      buttons.push(<div key={`${String(application.applicationId ?? "application")}-${applicationIndex}`} className="flex min-w-56 flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-2">
+        <div className="flex flex-wrap items-center gap-1.5"><span className="max-w-44 truncate text-xs font-medium text-slate-700" title={application.campaignTitle}>{application.campaignTitle ?? "Chiến dịch"}</span><Badge variant="outline" className="text-[10px]">{statusName(applicationStatus)}</Badge></div>
+        {applicationStatus === "PENDING" && <div className="flex gap-1"><Button size="sm" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void run(() => merchantApi.setApplicationStatus(String(application.applicationId), "APPROVED"), "Đã duyệt cộng tác viên và tạo liên kết theo dõi.")}>Duyệt</Button><Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void run(() => merchantApi.setApplicationStatus(String(application.applicationId), "REJECTED"), "Đã từ chối yêu cầu tham gia.")}>Từ chối</Button></div>}
+        {applicationStatus === "SUSPENDED" && <Button size="sm" variant="outline" className="h-7 self-start px-2 text-xs" disabled={busy} onClick={() => void run(() => merchantApi.setApplicationStatus(String(application.applicationId), "APPROVED"), "Đã kích hoạt lại yêu cầu và liên kết theo dõi.")}>Mở lại</Button>}
+        {trackingUrl && applicationStatus === "APPROVED" && <Button size="sm" variant="outline" className="h-7 justify-start gap-1.5 px-2 text-xs" onClick={() => void copyTrackingLink(trackingUrl)}>{copiedTrackingLink === trackingUrl ? <Check className="size-3.5"/> : <Copy className="size-3.5"/>}{copiedTrackingLink === trackingUrl ? "Đã sao chép liên kết" : "Sao chép liên kết theo dõi"}</Button>}
+      </div>)
+    })
     if (slug === "vouchers") buttons.push(<Button key="toggle" size="sm" variant="outline" onClick={() => void run(() => merchantApi.setVoucherStatus(id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE"), "Đã cập nhật voucher.")}>{row.status === "ACTIVE" ? "Tắt" : "Bật"}</Button>)
     if (slug === "knowledge-documents") { buttons.push(<label key="replace" className="inline-flex h-8 cursor-pointer items-center rounded-md border px-2 text-xs">Thay tệp<Input className="sr-only" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => { const file=e.target.files?.[0]; if(file) void run(() => merchantApi.replaceKnowledgeDocumentFile(id,file), "Đã thay tệp tài liệu.") }}/></label>); buttons.push(<Button key="download" size="sm" variant="outline" onClick={() => void run(async () => { const blob = await merchantApi.downloadKnowledgeDocument(id); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href=url; a.download=row.originalFileName || row.title || "tai-lieu"; a.click(); URL.revokeObjectURL(url) }, "Đã tải tài liệu.")}><Download className="size-4"/></Button>); buttons.push(<Button key="archive" size="sm" variant="outline" onClick={() => void run(() => merchantApi.archiveKnowledgeDocument(id), "Đã lưu trữ tài liệu.")}><Archive className="size-4"/></Button>) }
     if (slug === "payouts") buttons.push(<select key="payout-status" aria-label="Trạng thái chi trả" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setPayoutStatus(id, { status: e.target.value, paymentReference: row.paymentReference }), "Đã cập nhật trạng thái chi trả."); e.target.value = "" }}><option value="">Cập nhật</option>{["PROCESSING","COMPLETED","FAILED"].map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>); if (slug === "payouts") buttons.push(<Button key="export" size="sm" variant="outline" onClick={() => void run(async () => { const blob = await merchantApi.downloadPayout(id); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="chi-tra-"+id+".csv"; a.click(); URL.revokeObjectURL(url) }, "Đã xuất tệp chi trả.")}><Download className="size-4"/> CSV</Button>)

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ArrowUpRight, Check, Copy, Search, Video } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { resellerCampaignCards, type WireframeTable } from "@/lib/wireframe-mocks"
 import { useResellerCampaignMembership } from "@/lib/reseller-campaign-membership"
+import { getDemoSession } from "@/lib/mock-auth"
+import { resellerApi } from "@/lib/reseller-api"
 import { viText } from "@/lib/ui-text"
 
 const badgeStyles: Record<string, string> = {
@@ -24,6 +26,20 @@ export function WireframeTablePage({ config, hrefPrefix }: { config: WireframeTa
   const [feedback, setFeedback] = useState("")
   const [copied, setCopied] = useState("")
   const { memberships } = useResellerCampaignMembership(config.title === "My campaigns")
+  useEffect(() => {
+    const session = getDemoSession()
+    if (config.title !== "Tracking links" || !session?.accessToken || session.role !== "reseller") return
+    let active = true
+    setRows([])
+    resellerApi.trackingLinks().then((links) => {
+      if (!active) return
+      setRows(links.map((link) => [link.campaign, link.trackingUrl, String(link.clicks), String(link.conversions), link.created ? new Date(link.created).toLocaleDateString("vi-VN") : "—", "Copy link"]))
+      setFeedback("")
+    }).catch((error: unknown) => {
+      if (active) setFeedback(error instanceof Error ? error.message : "Không tải được liên kết theo dõi.")
+    })
+    return () => { active = false }
+  }, [config.title])
   const sourceRows = useMemo(() => config.title === "My campaigns"
     ? resellerCampaignCards.flatMap((campaign) => {
       const participation = memberships[campaign.name]

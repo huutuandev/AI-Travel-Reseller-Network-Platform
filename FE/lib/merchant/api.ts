@@ -87,6 +87,8 @@ export const merchantApi = {
   setCampaignStatus: (id: string, status: string) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(id)}/status`, body("PATCH", { status })),
   bookings: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/bookings${qs(p)}`),
   booking: (id: string) => authenticatedRequest<unknown>(`/bookings/${encodeURIComponent(id)}`),
+  createBooking: (data: { productId: string; totalAmount: number; trackingCode?: string; customerId?: string }) => authenticatedRequest<unknown>("/bookings", body("POST", data)),
+  completeBooking: (id: string) => authenticatedRequest<unknown>(`/bookings/${encodeURIComponent(id)}/complete`, body("POST", {})),
   conversions: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/bookings/conversions${qs(p)}`),
   reviewConversion: (id: string, decision: string) => authenticatedRequest<unknown>(`/bookings/${encodeURIComponent(id)}/conversion-review`, body("PATCH", { decision })),
   resellers: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/resellers${qs(p)}`),

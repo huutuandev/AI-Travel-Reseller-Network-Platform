@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive, Copy, Check } from "lucide-react"
+import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive, Copy, Check, Trophy, Heart, Share2, MessageCircle, Coins } from "lucide-react"
 
 export type MerchantResource = "products" | "campaigns" | "resellers" | "tracking-attribution" | "commissions" | "conversion-review" | "bookings" | "payouts" | "vouchers" | "knowledge-documents" | "campaign-reports" | "reseller-reports"
 type Resource = MerchantResource
@@ -27,6 +27,11 @@ const configs: Record<Resource, { title: string; description: string; fields: st
   "reseller-reports": { title: "Báo cáo cộng tác viên", description: "Hiệu quả giới thiệu của từng cộng tác viên.", fields: [] },
 }
 const values = (response: any): AnyRow[] => Array.isArray(response) ? response : response?.items ?? response?.content ?? []
+const demoEngagement = [
+  { name: "Mia Nguyen", likes: 142, shares: 36, comments: 24 },
+  { name: "Coastline Journeys", likes: 118, shares: 42, comments: 19 },
+  { name: "Sam Rivera", likes: 90, shares: 30, comments: 22 },
+].map((row) => ({ ...row, points: row.likes + row.shares * 2 + row.comments * 3 }))
 const text = (value: any) => value == null || value === "" ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value)
 const titleCase = (value: string) => value.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())
 const labelOf = (key: string) => ({
@@ -132,6 +137,11 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   const [editing, setEditing] = useState<AnyRow | null>(null)
   const [docFile, setDocFile] = useState<File | null>(null)
   const [copiedTrackingLink, setCopiedTrackingLink] = useState("")
+  const [resellerTab, setResellerTab] = useState("points")
+  const [commissionRows, setCommissionRows] = useState<AnyRow[]>([])
+  const [commissionLoading, setCommissionLoading] = useState(false)
+  const [commissionError, setCommissionError] = useState("")
+  const [showAllRanks, setShowAllRanks] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setError("")
@@ -159,6 +169,28 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   // Fetch remote rows when the selected resource or filters change.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load() }, [load])
+
+  useEffect(() => {
+    if (slug !== "resellers") return
+    let cancelled = false
+    setCommissionLoading(true)
+    setCommissionError("")
+    merchantApi.resellerReports({ page: 0, size: 100 })
+      .then((result: any) => {
+        if (!cancelled) setCommissionRows(values(result).map(flattenRow))
+      })
+      .catch((cause) => {
+        if (!cancelled) setCommissionError(cause instanceof Error ? cause.message : "Không tải được bảng xếp hạng hoa hồng.")
+      })
+      .finally(() => { if (!cancelled) setCommissionLoading(false) })
+    return () => { cancelled = true }
+  }, [slug])
+
+  const commissionLeaderboard = useMemo(() => commissionRows.map((row) => {
+    const amount = ["commissionPendingAmount", "commissionApprovedAmount", "commissionPayableAmount", "commissionPartiallyPaidAmount", "commissionPaidAmount"]
+      .reduce((sum, key) => sum + (Number(row[key]) || 0), 0)
+    return { id: String(row.resellerId ?? row.id ?? row.email ?? row.resellerName), name: row.resellerName ?? row.fullName ?? row.email ?? "Cộng tác viên", email: row.email, campaigns: Number(row.campaignCount) || 0, amount }
+  }).sort((a, b) => b.amount - a.amount), [commissionRows])
 
   const columns = useMemo(() => {
     if (!rows.length) return []
@@ -220,11 +252,19 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
     if (["products","campaigns","vouchers","knowledge-documents"].includes(slug)) buttons.push(<Button key="edit" size="sm" variant="ghost" title="Chỉnh sửa" onClick={() => setEditing(row)}><Pencil className="size-4"/></Button>)
     if (slug === "products") buttons.push(<Button key="toggle" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.setProductAvailability(id, row.availabilityStatus === "AVAILABLE" ? "UNAVAILABLE" : "AVAILABLE"), "Đã cập nhật tình trạng sản phẩm.")}>{row.availabilityStatus === "AVAILABLE" ? "Ngừng bán" : "Mở bán"}</Button>)
     if (slug === "campaigns") buttons.push(<Button key="toggle" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.setCampaignStatus(id, row.status === "ACTIVE" ? "PAUSED" : "ACTIVE"), "Đã cập nhật chiến dịch.")}>{row.status === "ACTIVE" ? "Tạm dừng" : "Kích hoạt"}</Button>)
-    if (slug === "conversion-review" && row.bookingId) {
-      buttons.push(<Button key={`approve-${row.bookingId}`} size="sm" disabled={busy} onClick={() => void run(() => merchantApi.reviewConversion(String(row.bookingId), "APPROVE"), "Đã duyệt chuyển đổi.")}>Duyệt</Button>)
-      buttons.push(<Button key={`reject-${row.bookingId}`} size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.reviewConversion(String(row.bookingId), "REJECT"), "Đã từ chối chuyển đổi.")}>Từ chối</Button>)
+    if (slug === "conversion-review" && row.bookingId && String(row.bookingStatus).toUpperCase() === "PENDING") {
+      buttons.push(<Button key={`approve-${row.bookingId}`} size="sm" disabled={busy} onClick={() => void run(() => merchantApi.reviewConversion(String(row.bookingId), "APPROVE"), "Đã xác nhận đơn. Hoa hồng sẽ được tạo khi đơn chuyển sang Hoàn tất.")}>Duyệt đơn</Button>)
+      buttons.push(<Button key={`reject-${row.bookingId}`} size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.reviewConversion(String(row.bookingId), "REJECT"), "Đã từ chối đơn.")}>Từ chối</Button>)
     }
-    if (slug === "commissions") buttons.push(<select key="status" aria-label="Trạng thái hoa hồng" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setCommissionStatus(String(row.commissionId), e.target.value), "Đã cập nhật trạng thái hoa hồng."); e.target.value = "" }}><option value="">Cập nhật</option>{["APPROVED","PAYABLE","CANCELLED","REVERSED"].map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>)
+    if (slug === "bookings" && row.bookingId && String(row.bookingStatus).toUpperCase() === "CONFIRMED") buttons.push(<Button key="complete-booking" size="sm" disabled={busy} onClick={() => void run(() => merchantApi.completeBooking(String(row.bookingId)), "Đã hoàn tất đơn. Nếu đơn có liên kết theo dõi hợp lệ, hoa hồng chờ xử lý đã được tạo.")}>Hoàn tất đơn</Button>)
+    if (slug === "commissions") {
+      const currentStatus = String(row.status ?? "").toUpperCase()
+      const bookingStatus = String(row.bookingStatus ?? "").toUpperCase()
+      const allowed = ["PENDING", "APPROVED"].includes(currentStatus)
+        ? [ ...(bookingStatus === "COMPLETED" ? ["PAYABLE"] : []), ...(bookingStatus === "CANCELLED" ? ["CANCELLED"] : []), ...(bookingStatus === "REFUNDED" ? ["REVERSED"] : []) ]
+        : []
+      if (allowed.length) buttons.push(<select key="status" aria-label="Trạng thái hoa hồng" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setCommissionStatus(String(row.commissionId), e.target.value), "Đã cập nhật trạng thái hoa hồng."); e.target.value = "" }}><option value="">Cập nhật</option>{allowed.map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>)
+    }
     if (slug === "resellers") (row.campaignApplications ?? []).forEach((application: AnyRow, applicationIndex: number) => {
       const applicationStatus = String(application.applicationStatus ?? "").toUpperCase()
       const trackingUrl = application.trackingLink?.trackingUrl as string | undefined
@@ -237,7 +277,13 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
     })
     if (slug === "vouchers") buttons.push(<Button key="toggle" size="sm" variant="outline" onClick={() => void run(() => merchantApi.setVoucherStatus(id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE"), "Đã cập nhật voucher.")}>{row.status === "ACTIVE" ? "Tắt" : "Bật"}</Button>)
     if (slug === "knowledge-documents") { buttons.push(<label key="replace" className="inline-flex h-8 cursor-pointer items-center rounded-md border px-2 text-xs">Thay tệp<Input className="sr-only" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => { const file=e.target.files?.[0]; if(file) void run(() => merchantApi.replaceKnowledgeDocumentFile(id,file), "Đã thay tệp tài liệu.") }}/></label>); buttons.push(<Button key="download" size="sm" variant="outline" onClick={() => void run(async () => { const blob = await merchantApi.downloadKnowledgeDocument(id); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href=url; a.download=row.originalFileName || row.title || "tai-lieu"; a.click(); URL.revokeObjectURL(url) }, "Đã tải tài liệu.")}><Download className="size-4"/></Button>); buttons.push(<Button key="archive" size="sm" variant="outline" onClick={() => void run(() => merchantApi.archiveKnowledgeDocument(id), "Đã lưu trữ tài liệu.")}><Archive className="size-4"/></Button>) }
-    if (slug === "payouts") buttons.push(<select key="payout-status" aria-label="Trạng thái chi trả" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setPayoutStatus(id, { status: e.target.value, paymentReference: row.paymentReference }), "Đã cập nhật trạng thái chi trả."); e.target.value = "" }}><option value="">Cập nhật</option>{["PROCESSING","COMPLETED","FAILED"].map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>); if (slug === "payouts") buttons.push(<Button key="export" size="sm" variant="outline" onClick={() => void run(async () => { const blob = await merchantApi.downloadPayout(id); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="chi-tra-"+id+".csv"; a.click(); URL.revokeObjectURL(url) }, "Đã xuất tệp chi trả.")}><Download className="size-4"/> CSV</Button>)
+    if (slug === "payouts") {
+      const payoutStatus = String(row.status ?? "").toUpperCase()
+      const allowed = payoutStatus === "PROCESSING" ? ["COMPLETED", "FAILED"] : payoutStatus === "FAILED" ? ["PROCESSING"] : []
+      if (allowed.length) buttons.push(<select key="payout-status" aria-label="Trạng thái chi trả" defaultValue="" className="h-8 rounded-md border px-2 text-xs" onChange={(e) => { if (e.target.value) void run(() => merchantApi.setPayoutStatus(id, { status: e.target.value, paymentReference: row.paymentReference }), "Đã cập nhật trạng thái chi trả."); e.target.value = "" }}><option value="">Cập nhật</option>{allowed.map((s) => <option key={s} value={s}>{statusName(s)}</option>)}</select>)
+    }
+
+    if (slug === "payouts") buttons.push(<Button key="export" size="sm" variant="outline" onClick={() => void run(async () => { const blob = await merchantApi.downloadPayout(id); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="chi-tra-"+id+".csv"; a.click(); URL.revokeObjectURL(url) }, "Đã xuất tệp chi trả.")}><Download className="size-4"/> CSV</Button>)
     return buttons
   }
   const upload = async () => { if (docFile) await run(() => merchantApi.uploadKnowledgeDocument(docFile), "Đã tải tài liệu lên.") }
@@ -246,13 +292,91 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
     <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.15em] text-teal-800">Không gian doanh nghiệp</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">{config.title}</h1><p className="mt-1 text-sm text-slate-500">{config.description}</p></div><div className="flex gap-2"><Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? "size-4 animate-spin" : "size-4"}/>Tải lại</Button>{formFields.length > 0 && <Button onClick={() => setEditing({})} className="bg-teal-800 hover:bg-teal-900"><Plus className="size-4"/>Tạo mới</Button>}</div></div>
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
     {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+    {slug === "resellers" && <div className="space-y-4">
+      <div role="tablist" aria-label="Các mục cộng tác viên" className="flex w-full flex-col gap-1 rounded-2xl border border-slate-200 bg-slate-100/80 p-1.5 shadow-sm sm:flex-row">
+        {([ ["points", "Xếp hạng điểm"], ["commission", "Xếp hạng hoa hồng"], ["manage", "Quản lý cộng tác viên"] ] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={resellerTab === value} onClick={() => setResellerTab(value)} className={`min-h-11 flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${resellerTab === value ? "bg-white text-teal-900 shadow-sm ring-1 ring-slate-200/80" : "text-slate-600 hover:bg-white/70 hover:text-slate-900"}`}>{label}</button>)}
+      </div>
+      {resellerTab === "points" && <div role="tabpanel"><ResellerPointsLeaderboard showAll={showAllRanks} onToggle={() => { if (demoEngagement.length > 3) setShowAllRanks((value) => !value) }} /></div>}
+      {resellerTab === "commission" && <div role="tabpanel"><ResellerCommissionLeaderboard rows={commissionLeaderboard} loading={commissionLoading} error={commissionError} /></div>}
+    </div>}
     {slug === "knowledge-documents" && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><Input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}/><Button disabled={!docFile || busy} onClick={() => void upload()}>Tải tài liệu lên</Button></CardContent></Card>}
+    {slug === "bookings" && <BookingCreator onCreate={(payload) => run(() => merchantApi.createBooking(payload), "Đã tạo đơn đặt dịch vụ.")}/>}
     {slug === "payouts" && <PayoutCreator onCreate={(payload) => run(() => merchantApi.createPayout(payload), "Đã tạo đợt chi trả.")}/>}
-    <Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{config.title}</CardTitle><CardDescription>{total} bản ghi từ API doanh nghiệp</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex flex-col gap-3 md:flex-row"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><Input className="pl-9" placeholder="Tìm kiếm" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/></div><Input className="md:w-56" placeholder="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/><Button variant="outline" onClick={() => void load()}><Search className="size-4"/>Lọc</Button></div>
+    {(slug !== "resellers" || resellerTab === "manage") && <Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{config.title}</CardTitle><CardDescription>{total} bản ghi từ API doanh nghiệp</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex flex-col gap-3 md:flex-row"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><Input className="pl-9" placeholder="Tìm kiếm" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/></div><Input className="md:w-56" placeholder="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/><Button variant="outline" onClick={() => void load()}><Search className="size-4"/>Lọc</Button></div>
       {loading ? <div className="flex justify-center p-12 text-slate-500"><LoaderCircle className="size-5 animate-spin"/></div> : rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500">{columns.map((key) => <th key={key} className="px-3 py-3 font-medium">{labelOf(key)}</th>)}<th className="px-3 py-3 font-medium">Thao tác</th></tr></thead><tbody>{rows.map((source, index) => { const row=flattenRow(source); return <tr key={`${String(getKey(row) ?? "row")}-${index}`} className="border-b last:border-0">{columns.map((key) => <td key={key} className="max-w-64 truncate px-3 py-3.5 text-slate-700" title={text(row[key])}>{key.toLowerCase().includes("status") ? <Badge variant="outline">{displayCell(key,row[key])}</Badge> : displayCell(key,row[key])}</td>)}<td className="px-3 py-3"><div className="flex flex-wrap gap-1">{actions(row)}</div></td></tr> })}</tbody></table></div> : <div className="py-12 text-center text-sm text-slate-500">{error ? "Không thể tải dữ liệu." : "Chưa có dữ liệu phù hợp."}</div>}
-      <p className="text-xs text-slate-400">Đang hiển thị {rows.length} / {total} bản ghi</p></CardContent></Card>
+      <p className="text-xs text-slate-400">Đang hiển thị {rows.length} / {total} bản ghi</p></CardContent></Card>}
     {(selected || editing) && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => {setSelected(null);setEditing(null)}}>Đóng</Button></CardHeader>{editing ? <form onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} step="any" required={["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field)} defaultValue={inputValue(field, editing[field])} />}</label>)}</CardContent><div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value)}</p></div>)}</div></CardContent>}</Card></div>}
   </div>
+}
+
+const medalStyle = [
+  { shell: "from-yellow-200 via-amber-100 to-yellow-400 shadow-[0_6px_18px_rgba(217,119,6,.25)]", face: "from-yellow-50 via-amber-100 to-amber-300", ink: "text-amber-700", ribbon: "from-rose-500 to-rose-800" },
+  { shell: "from-slate-100 via-white to-slate-300 shadow-[0_6px_18px_rgba(71,85,105,.2)]", face: "from-white via-slate-100 to-slate-300", ink: "text-slate-600", ribbon: "from-blue-500 to-blue-800" },
+  { shell: "from-orange-200 via-amber-100 to-orange-400 shadow-[0_6px_18px_rgba(194,65,12,.22)]", face: "from-orange-50 via-orange-100 to-orange-300", ink: "text-orange-800", ribbon: "from-orange-500 to-orange-800" },
+]
+
+function RankMedal({ rank }: { rank: number }) {
+  const style = medalStyle[rank - 1]
+  if (!style) return <div className="grid size-12 place-items-center rounded-full border border-slate-200 bg-white font-semibold text-slate-500" aria-label={`Hạng ${rank}`}>{rank}</div>
+  return <div className="relative mx-auto h-16 w-14" aria-label={`Hạng ${rank}`}>
+    <div aria-hidden="true" className={`absolute left-1/2 top-10 z-0 flex -translate-x-1/2 gap-1`}>
+      <span className={`h-6 w-3.5 bg-gradient-to-b ${style.ribbon} [clip-path:polygon(0_0,100%_0,100%_100%,50%_72%,0_100%)]`} />
+      <span className={`h-6 w-3.5 bg-gradient-to-b ${style.ribbon} [clip-path:polygon(0_0,100%_0,100%_100%,50%_72%,0_100%)]`} />
+    </div>
+    <div className={`absolute left-1/2 top-0 z-10 grid size-14 -translate-x-1/2 place-items-center rounded-full bg-gradient-to-br p-[3px] ${style.shell}`}>
+      <div className={`relative grid size-full place-items-center rounded-full border border-white/90 bg-gradient-to-br ${style.face}`}>
+        <span className="absolute inset-[4px] rounded-full border border-white/80" />
+        <span className={`relative mt-0.5 flex flex-col items-center leading-none ${style.ink}`}><span className="text-[8px] font-bold uppercase tracking-wider">Hạng</span><span className="text-[23px] font-extrabold">{rank}</span></span>
+        <span className="absolute right-2 top-1.5 size-2 rounded-full bg-white/70 blur-[1px]" />
+      </div>
+    </div>
+  </div>
+}
+
+function ResellerPointsLeaderboard({ showAll, onToggle }: { showAll: boolean; onToggle: () => void }) {
+  const visible = showAll ? demoEngagement : demoEngagement.slice(0, 3)
+  return <Card className="gap-0 overflow-hidden border-amber-200/80 p-0 shadow-sm">
+    <CardHeader className="border-b border-amber-100 bg-gradient-to-r from-amber-50 via-white to-teal-50 pt-4 sm:flex-row sm:items-center sm:gap-4">
+      <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 text-white shadow-lg shadow-amber-200"><Trophy className="size-7" /></div>
+      <div><CardTitle className="text-xl">Bảng xếp hạng điểm cộng tác viên</CardTitle><CardDescription className="mt-1">Xếp hạng dựa trên mức độ tương tác trên mạng xã hội.</CardDescription></div>
+    </CardHeader>
+    <CardContent className="p-0">
+      <div className="border-b border-amber-100 bg-amber-50/70 px-5 py-3 text-sm text-amber-900">Điểm được tính: <b>1 lượt thích = 1 điểm</b><span className="mx-2">·</span><b>1 lượt chia sẻ = 2 điểm</b><span className="mx-2">·</span><b>1 bình luận = 3 điểm</b></div>
+      <div className="border-b border-slate-100 bg-teal-50/70 px-5 py-3 text-sm text-teal-900">Số lượt tương tác dưới đây là dữ liệu minh họa. API hiện chưa cung cấp lượt thích, chia sẻ và bình luận theo từng cộng tác viên.</div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-gradient-to-r from-amber-50/80 to-teal-50/80 text-xs uppercase tracking-wider text-slate-500"><tr><th className="w-20 px-5 py-4 text-left">Hạng</th><th className="px-4 py-4 text-left">Cộng tác viên</th><th className="w-24 px-3 py-4 text-center">Lượt thích</th><th className="w-24 px-3 py-4 text-center">Chia sẻ</th><th className="w-28 px-3 py-4 text-center">Bình luận</th><th className="w-32 px-5 py-4 text-center">Điểm</th></tr></thead>
+          <tbody>{visible.map((row, index) => <tr key={row.name} className={`border-t border-slate-100 ${index === 0 ? "bg-amber-50/50" : index === 1 ? "bg-slate-50/70" : index === 2 ? "bg-orange-50/40" : "bg-white"}`}>
+            <td className="px-5 py-4"><RankMedal rank={index + 1} /></td><td className="px-4 py-4"><span className="font-semibold text-slate-900">{row.name}</span></td>
+            <td className="px-3 py-4 text-center text-slate-700"><span className="inline-flex items-center gap-1.5"><Heart className="size-3.5 text-rose-500" />{row.likes}</span></td><td className="px-3 py-4 text-center text-slate-700"><span className="inline-flex items-center gap-1.5"><Share2 className="size-3.5 text-blue-500" />{row.shares}</span></td><td className="px-3 py-4 text-center text-slate-700"><span className="inline-flex items-center gap-1.5"><MessageCircle className="size-3.5 text-teal-600" />{row.comments}</span></td>
+            <td className="px-5 py-4 text-center"><span className="inline-flex min-w-24 items-center justify-center gap-1 rounded-xl border border-teal-100 bg-white px-3 py-2 font-bold text-teal-800 shadow-sm">{row.points}<span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">điểm</span></span></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 text-sm text-slate-500"><span>Điểm được tính tự động theo công thức tương tác.</span><Button variant="ghost" className="gap-1 font-semibold text-teal-800 hover:text-teal-950" onClick={onToggle}>Xem thêm <span aria-hidden="true">⌄</span></Button></div>
+    </CardContent>
+  </Card>
+}
+
+function ResellerCommissionLeaderboard({ rows, loading, error }: { rows: Array<{ id: string; name: string; email?: string; campaigns: number; amount: number }>; loading: boolean; error: string }) {
+  const currency = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value)
+  return <Card className="gap-0 overflow-hidden border-indigo-200/80 p-0 shadow-sm">
+    <CardHeader className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50 via-white to-violet-50 pt-4 sm:flex-row sm:items-center sm:gap-4">
+      <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-200"><Coins className="size-7" /></div>
+      <div><CardTitle className="text-xl">Bảng xếp hạng hoa hồng</CardTitle><CardDescription className="mt-1">Cộng tác viên có tổng hoa hồng ghi nhận cao nhất, lấy từ báo cáo merchant.</CardDescription></div>
+    </CardHeader>
+    <CardContent className="p-0">
+      {error && <div role="alert" className="border-b border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-800">Không tải được dữ liệu hoa hồng: {error}</div>}
+      <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead className="bg-gradient-to-r from-indigo-50/80 to-violet-50/80 text-xs uppercase tracking-wider text-slate-500"><tr><th className="w-20 px-5 py-4 text-left">Hạng</th><th className="px-4 py-4 text-left">Cộng tác viên</th><th className="w-32 px-3 py-4 text-center">Chiến dịch</th><th className="w-56 px-5 py-4 text-center">Tổng hoa hồng</th></tr></thead>
+        <tbody>{loading ? <tr><td colSpan={4} className="py-12 text-center text-slate-500"><span className="inline-flex items-center gap-2"><LoaderCircle className="size-4 animate-spin"/>Đang tải bảng xếp hạng…</span></td></tr> : rows.length ? rows.map((row, index) => <tr key={row.id} className={`border-t border-slate-100 ${index === 0 ? "bg-indigo-50/50" : index === 1 ? "bg-slate-50/70" : index === 2 ? "bg-violet-50/40" : "bg-white"}`}><td className="px-5 py-4"><RankMedal rank={index + 1}/></td><td className="px-4 py-4"><div className="font-semibold text-slate-900">{row.name}</div>{row.email && <div className="mt-0.5 text-xs text-slate-500">{row.email}</div>}</td><td className="px-3 py-4 text-center text-slate-600">{row.campaigns}</td><td className="px-5 py-4 text-center"><span className="inline-flex min-w-36 items-center justify-center rounded-xl border border-indigo-100 bg-white px-3 py-2 font-bold text-indigo-800 shadow-sm">{currency(row.amount)}</span></td></tr>) : <tr><td colSpan={4} className="px-5 py-14 text-center text-slate-500">Chưa có dữ liệu hoa hồng để xếp hạng.</td></tr>}</tbody>
+      </table></div>
+      <div className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">Số liệu lấy từ báo cáo hoa hồng của cộng tác viên trong API merchant.</div>
+    </CardContent>
+  </Card>
+}
+
+function BookingCreator({ onCreate }: { onCreate: (payload: { productId: string; totalAmount: number; trackingCode?: string; customerId?: string }) => void }) {
+  return <Card><CardHeader><CardTitle>Tạo đơn đặt dịch vụ</CardTitle><CardDescription>Ghi nhận đơn thủ công. Đơn cần được xác nhận và hoàn tất trước khi hệ thống tạo hoa hồng.</CardDescription></CardHeader><CardContent><form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const trackingCode = String(data.get("trackingCode") ?? "").trim(); const customerId = String(data.get("customerId") ?? "").trim(); onCreate({ productId: String(data.get("productId")).trim(), totalAmount: Number(data.get("totalAmount")), ...(trackingCode ? { trackingCode } : {}), ...(customerId ? { customerId } : {}) }) }}><Input name="productId" placeholder="Mã sản phẩm (UUID)" required/><Input name="totalAmount" type="number" min="0" step="0.01" placeholder="Tổng tiền" required/><Input name="trackingCode" maxLength={100} placeholder="Mã theo dõi (không bắt buộc)"/><Input name="customerId" placeholder="Mã khách hàng (không bắt buộc)"/><Button type="submit" className="sm:col-span-2">Tạo đơn</Button></form></CardContent></Card>
 }
 
 function PayoutCreator({ onCreate }: { onCreate: (payload: any) => void }) {

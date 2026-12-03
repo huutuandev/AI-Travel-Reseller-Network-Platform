@@ -1,0 +1,315 @@
+{
+    "records":  [
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+
+                                     ]
+                    },
+                    {
+                        "method":  "POST",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  true,
+                        "message":  "Video uploaded",
+                        "success":  true,
+                        "videoId":  "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos/e0db1af6-94ac-4447-ae6d-d465c0134bdd/play",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Video playback",
+                        "success":  true
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos/e0db1af6-94ac-4447-ae6d-d465c0134bdd/play",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing video link",
+                        "success":  true
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos/e0db1af6-94ac-4447-ae6d-d465c0134bdd/download",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing video link",
+                        "success":  true
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/api/v1/merchant/products/c420d6fe-3165-404f-82d2-97f05ee16e29/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Product videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos/e0db1af6-94ac-4447-ae6d-d465c0134bdd/play",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing video link",
+                        "success":  true
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos/e0db1af6-94ac-4447-ae6d-d465c0134bdd/download",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing video link",
+                        "success":  true
+                    },
+                    {
+                        "browserDownload":  true,
+                        "videoId":  "e0db1af6-94ac-4447-ae6d-d465c0134bdd",
+                        "filename":  "video.mp4",
+                        "size":  2262,
+                        "sha256":  "9559f5a1423ea4b8f682d2c0f97993b3dfb2fd05f828d8a0daeab6b6e50d31c6",
+                        "matchesUpload":  true
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    },
+                    {
+                        "method":  "GET",
+                        "url":  "/api/backend/reseller/campaigns/a2a763c1-632e-4848-91d4-83c57afb012e/videos",
+                        "status":  200,
+                        "bearer":  true,
+                        "multipart":  false,
+                        "message":  "Marketing videos",
+                        "success":  true,
+                        "videoIds":  [
+                                         "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+                                     ]
+                    }
+                ],
+    "redactions":  "Bearer values, credentials, and Cloudinary delivery URLs omitted",
+    "uploadResponseData":  {
+                               "fileName":  "evidence-1796317135027.mp4",
+                               "durationSeconds":  1,
+                               "id":  "e0db1af6-94ac-4447-ae6d-d465c0134bdd",
+                               "sizeBytes":  2262
+                           },
+    "origin":  "http://localhost:3001"
+}

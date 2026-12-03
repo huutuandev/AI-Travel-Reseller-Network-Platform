@@ -1,0 +1,114 @@
+{
+  "widths": [
+    {
+      "viewport": 1920,
+      "documentWidth": 1920,
+      "width": 560,
+      "scrollWidth": 560,
+      "left": 680,
+      "right": 1240,
+      "spills": 0,
+      "scrollHeight": 744,
+      "visibleHeight": 744
+    },
+    {
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "width": 560,
+      "scrollWidth": 560,
+      "left": 440,
+      "right": 1000,
+      "spills": 0,
+      "scrollHeight": 744,
+      "visibleHeight": 744
+    },
+    {
+      "viewport": 1280,
+      "documentWidth": 1280,
+      "width": 560,
+      "scrollWidth": 560,
+      "left": 360,
+      "right": 920,
+      "spills": 0,
+      "scrollHeight": 744,
+      "visibleHeight": 744
+    },
+    {
+      "viewport": 768,
+      "documentWidth": 768,
+      "width": 560,
+      "scrollWidth": 560,
+      "left": 104,
+      "right": 664,
+      "spills": 0,
+      "scrollHeight": 744,
+      "visibleHeight": 744
+    },
+    {
+      "viewport": 390,
+      "documentWidth": 390,
+      "width": 390,
+      "scrollWidth": 390,
+      "left": 0,
+      "right": 390,
+      "spills": 0,
+      "scrollHeight": 753,
+      "visibleHeight": 656
+    },
+    {
+      "viewport": 360,
+      "documentWidth": 360,
+      "width": 328,
+      "scrollWidth": 328,
+      "left": 16,
+      "right": 344,
+      "spills": 0,
+      "scrollHeight": 738,
+      "visibleHeight": 608
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 ()",
+    "Failed to load resource: the server responded with a status of 404 ()",
+    "Failed to load resource: the server responded with a status of 404 ()",
+    "Failed to load resource: the server responded with a status of 404 ()",
+    "Failed to load resource: the server responded with a status of 404 ()",
+    "Failed to load resource: the server responded with a status of 404 ()"
+  ],
+  "http": [
+    [
+      "POST",
+      "/api/backend/api/v1/merchant/products/67d0d751-ffa9-4855-8b91-1f7d1183fd0c/videos",
+      200
+    ],
+    [
+      "GET",
+      "/api/backend/reseller/campaigns/5c9aa9e2-35b1-46e9-a7eb-7b89172f321d/videos",
+      200
+    ],
+    [
+      "GET",
+      "/api/backend/reseller/campaigns/5c9aa9e2-35b1-46e9-a7eb-7b89172f321d/videos",
+      200
+    ],
+    [
+      "GET",
+      "/api/backend/reseller/campaigns/5c9aa9e2-35b1-46e9-a7eb-7b89172f321d/videos/9c476d27-fa9c-4b82-bfc1-16f9c0222db7/play",
+      200
+    ],
+    [
+      "GET",
+      "/api/backend/reseller/campaigns/5c9aa9e2-35b1-46e9-a7eb-7b89172f321d/videos/9c476d27-fa9c-4b82-bfc1-16f9c0222db7/download",
+      200
+    ]
+  ],
+  "issues": [
+    "Open Next.js Dev Tools"
+  ],
+  "resellerDownload": {
+    "matchesUpload": true,
+    "size": 488990,
+    "id": "9c476d27-fa9c-4b82-bfc1-16f9c0222db7"
+  }
+}

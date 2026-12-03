@@ -27,7 +27,7 @@ export type BackendApplication = {
 export type ResellerApplication = BackendApplication
 export type BackendTrackingLink = { campaign: string; trackingUrl: string; clicks: number; conversions: number; created: string }
 export type ResellerTrackingLink = BackendTrackingLink
-export type BackendCommission = { campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
+export type BackendCommission = { id: string; campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
 export type BackendTikTokVideo = {
   id: string
   title: string | null
@@ -42,6 +42,10 @@ export type BackendTikTokVideo = {
   shareCount: number | null
 }
 export type BackendTikTokVideos = { socialAccountId: string; videos: BackendTikTokVideo[]; cursor: number | null; hasMore: boolean }
+export type BackendSavedTikTokVideo = Pick<BackendTikTokVideo, "id" | "title" | "shareUrl" | "viewCount" | "likeCount" | "commentCount" | "shareCount"> & {
+  campaignApplicationId: string
+  socialAccountId: string
+}
 export type BackendSocialVideo = {
   id: string
   platform: string

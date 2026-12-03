@@ -24,6 +24,8 @@ type VideoAsset = {
 }
 
 const referenceVideoRates: Record<string, number> = { "5 seconds": 0.6, "10 seconds": 1.2, "15 seconds": 1.8, "30 seconds": 3.6, "60 seconds": 7.2 }
+const assistedCreationFeePerVideo = 0.4
+const googleFlowUrl = "https://flow.google.com/shared/tool/e9a9b521-d33c-471c-a184-6cabc64a6601"
 
 const sampleVideos: VideoAsset[] = [
   { id: "v-01", title: "A weekend among the karsts", campaign: "Ha Long Bay Weekend Escape", source: "AI generated", updated: "Hôm nay · 10:42", duration: "0:32", image: storefrontJourneys[0].image },
@@ -34,7 +36,6 @@ const sampleVideos: VideoAsset[] = [
 
 export default function TenantVideoLibraryPage() {
   const fileInput = useRef<HTMLInputElement>(null)
-  const generationSequence = useRef(0)
   const [videos, setVideos] = useState(sampleVideos)
   const [filter, setFilter] = useState<"All videos" | VideoSource>("All videos")
   const [search, setSearch] = useState("")
@@ -44,9 +45,12 @@ export default function TenantVideoLibraryPage() {
   const [videoStyle, setVideoStyle] = useState("Cinematic travel");
   const [videoLength, setVideoLength] = useState("30 seconds")
   const [videoCount, setVideoCount] = useState("1")
+  const [assistedCreation, setAssistedCreation] = useState(false)
   const requestedVideoCount = Number(videoCount)
   const safeVideoCount = Number.isSafeInteger(requestedVideoCount) && requestedVideoCount >= 1 ? requestedVideoCount : 1
-  const costPerVideo = referenceVideoRates[videoLength] ?? referenceVideoRates["30 seconds"]
+  const apiCostPerVideo = referenceVideoRates[videoLength] ?? referenceVideoRates["30 seconds"]
+  const serviceFeePerVideo = assistedCreation ? assistedCreationFeePerVideo : 0
+  const costPerVideo = apiCostPerVideo + serviceFeePerVideo
   const estimatedCost = costPerVideo * safeVideoCount
   const activeJourney = storefrontJourneys.find((journey) => journey.key === selectedCampaign) ?? storefrontJourneys[0]
 
@@ -76,25 +80,6 @@ export default function TenantVideoLibraryPage() {
     setVideos((current) => [...additions, ...current])
     setFilter("All videos")
     setMessage(`Đã thêm ${selected.length} video vào bản xem trước trên trình duyệt này.`)
-  }
-
-  function generateCampaignVideo() {
-    const createdAt = ++generationSequence.current
-    const drafts: VideoAsset[] = Array.from({ length: safeVideoCount }, (_, index) => ({
-      id: `ai-${activeJourney.key}-${createdAt}-${index}`,
-      title: `${activeJourney.short} — ${viText(videoStyle)} · ý tưởng${safeVideoCount > 1 ? ` ${index + 1}` : ""}`,
-      campaign: activeJourney.title,
-      source: "AI generated",
-      updated: "Vừa tạo",
-      duration: `${videoLength} · ý tưởng`,
-      image: activeJourney.image,
-      status: "Draft preview",
-    }))
-    setVideos((current) => [...drafts, ...current])
-    setFilter("All videos")
-    setSearch("")
-    setGeneratorOpen(false)
-    setMessage(`Đã tạo ${safeVideoCount} ý tưởng video cho chiến dịch ${viText(activeJourney.title)}. Chi phí API tham khảo: $${estimatedCost.toFixed(2)} USD. Để tạo video và tính phí thực tế, cần kết nối nhà cung cấp AI.`)
   }
 
   const aiCount = videos.filter((video) => video.source === "AI generated").length
@@ -179,6 +164,10 @@ export default function TenantVideoLibraryPage() {
                 <Input id="video-count" type="number" min={1} step={1} value={videoCount} onChange={(event) => setVideoCount(event.target.value)} onBlur={() => setVideoCount(String(safeVideoCount))} className="h-11 bg-white text-sm font-normal" />
                 <span className="block text-xs font-normal text-slate-500">{viText("Enter the number of video concepts to generate.")}</span>
               </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-slate-700">
+                <input type="checkbox" checked={assistedCreation} onChange={(event) => setAssistedCreation(event.target.checked)} className="mt-0.5 size-4 accent-emerald-800" />
+                <span><span className="block font-semibold text-emerald-950">Nhờ chúng tôi tạo video</span><span className="mt-1 block text-xs leading-5 text-slate-600">Cộng phí hỗ trợ {`$${assistedCreationFeePerVideo.toFixed(2)}`} cho mỗi video.</span></span>
+              </label>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -190,7 +179,7 @@ export default function TenantVideoLibraryPage() {
                 <div className="flex flex-wrap gap-2 text-xs text-slate-600"><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><MapPin className="size-3.5"/>{activeJourney.short}</span><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><Clock3 className="size-3.5"/>{viText(videoLength)}</span></div>
                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5">
                   <div className="flex items-center gap-2 text-emerald-800"><CircleDollarSign className="size-4"/><span className="text-xs font-semibold uppercase tracking-wide">{viText("Reference API cost")}</span></div>
-                  <div className="mt-2 flex items-end justify-between gap-3"><div><p className="text-xs text-slate-600">${costPerVideo.toFixed(2)} × {safeVideoCount} video{safeVideoCount === 1 ? "" : "s"}</p><p className="mt-0.5 text-[11px] text-slate-500">Reference rate in USD · {videoLength} each</p></div><strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong></div>
+                  <div className="mt-2 space-y-1.5 text-xs text-slate-600"><div className="flex justify-between gap-3"><span>Chi phí API tham khảo ({videoLength}) × {safeVideoCount}</span><span>${(apiCostPerVideo * safeVideoCount).toFixed(2)}</span></div>{assistedCreation && <div className="flex justify-between gap-3"><span>Phí hỗ trợ tạo video × {safeVideoCount}</span><span>${(serviceFeePerVideo * safeVideoCount).toFixed(2)}</span></div>}<div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2"><span className="font-semibold text-slate-800">Tổng chi phí tham khảo</span><strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong></div></div>
                 </div>
               </div>
             </div>
@@ -198,7 +187,7 @@ export default function TenantVideoLibraryPage() {
 
           <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-4 sm:flex-row sm:justify-end">
             <Button variant="outline" className="h-10" onClick={() => setGeneratorOpen(false)}>{viText("Cancel")}</Button>
-            <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={generateCampaignVideo}><Sparkles className="size-4"/>{viText("Create video concept")}</Button>
+            <a href={googleFlowUrl} target="_blank" rel="noopener noreferrer" onClick={() => setGeneratorOpen(false)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-900"><Sparkles className="size-4"/>Tạo ý tưởng video</a>
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>
         </div>

@@ -36,7 +36,7 @@ export function refreshBackendAccessToken(): Promise<string | null> {
 
   refreshRequest = (async () => {
     try {
-      const response = await fetch("/api/backend/auth/refresh", {
+      const response = await fetch("/api/backend/api/v1/auth/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken }),
@@ -64,7 +64,7 @@ export async function logoutBackendSession(): Promise<void> {
   if (!refreshToken) return
   const accessToken = getBackendAccessToken()
   try {
-    await fetch("/api/backend/auth/logout", {
+    await fetch("/api/backend/api/v1/auth/logout", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

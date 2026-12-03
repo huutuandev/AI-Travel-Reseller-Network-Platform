@@ -1,7 +1,7 @@
 "use client"
 
 import { viText } from "@/lib/ui-text"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowRight, BadgeCheck, BellRing, Check, ChevronLeft, ChevronRight, CircleDollarSign, Clapperboard, Copy, Eye, FileText, Heart, Library, Link2, MapPin, PackagePlus, Pause, Play, Plus, Sparkles, Tag, Trash2, Video, X } from "lucide-react"

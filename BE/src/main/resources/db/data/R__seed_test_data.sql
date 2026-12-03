@@ -396,6 +396,8 @@ ON CONFLICT (campaign_id, reseller_id) DO NOTHING;
 
 -- Tạo tracking link cho các campaign application mẫu.
 -- Reseller trên link phải trùng với reseller của application.
+-- Application có thể đã tồn tại với ID khác trên database đang dùng;
+-- tra theo cặp campaign/reseller vì đó là khóa duy nhất của application.
 INSERT INTO travel_v2.tracking_links (
     id,
     campaign_application_id,
@@ -408,7 +410,9 @@ INSERT INTO travel_v2.tracking_links (
 VALUES
 (
     '71000000-0000-4000-8000-000000000001',
-    '61000000-0000-4000-8000-000000000001',
+    (SELECT id FROM travel_v2.campaign_applications
+     WHERE campaign_id = '50000000-0000-0000-0000-000000000001'
+       AND reseller_id = '30000000-0000-0000-0000-000000000001'),
     '30000000-0000-0000-0000-000000000001',
     'TEST-BA-RESELLER-1',
     'https://example.com/checkout/ba-na-hills',
@@ -417,7 +421,9 @@ VALUES
 ),
 (
     '71000000-0000-4000-8000-000000000002',
-    '61000000-0000-4000-8000-000000000002',
+    (SELECT id FROM travel_v2.campaign_applications
+     WHERE campaign_id = '50000000-0000-0000-0000-000000000001'
+       AND reseller_id = '30000000-0000-0000-0000-000000000002'),
     '30000000-0000-0000-0000-000000000002',
     'TEST-BA-RESELLER-2',
     'https://example.com/checkout/ba-na-hills',
@@ -426,7 +432,9 @@ VALUES
 ),
 (
     '71000000-0000-4000-8000-000000000003',
-    '61000000-0000-4000-8000-000000000003',
+    (SELECT id FROM travel_v2.campaign_applications
+     WHERE campaign_id = '50000000-0000-0000-0000-000000000002'
+       AND reseller_id = '30000000-0000-0000-0000-000000000003'),
     '30000000-0000-0000-0000-000000000003',
     'TEST-HOIAN-RESELLER-3',
     'https://example.com/checkout/hoi-an',
@@ -435,7 +443,9 @@ VALUES
 ),
 (
     '71000000-0000-4000-8000-000000000004',
-    '61000000-0000-4000-8000-000000000004',
+    (SELECT id FROM travel_v2.campaign_applications
+     WHERE campaign_id = '50000000-0000-0000-0000-000000000003'
+       AND reseller_id = '30000000-0000-0000-0000-000000000001'),
     '30000000-0000-0000-0000-000000000001',
     'TEST-HUE-RESELLER-1',
     'https://example.com/checkout/hue',

@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
+import { viText } from "@/lib/ui-text"
 import { ArrowUpRight, Check, ChevronDown, ChevronUp, Copy, Search, Trophy, Users, Video, Wallet } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"

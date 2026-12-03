@@ -11,7 +11,7 @@ export type MockUser = {
   status: "active"
 }
 
-export type DemoSession = Omit<MockUser, "password"> & { authMode?: "backend" }
+export type DemoSession = Omit<MockUser, "password"> & { authMode?: "backend"; accessToken?: string; refreshToken?: string }
 
 // Development-only credentials. Replace this adapter with the real auth service when available.
 export const MOCK_USERS: MockUser[] = [
@@ -56,7 +56,10 @@ export function getDemoSession(): DemoSession | null {
       && typeof session.email === "string"
       && typeof session.name === "string"
       && session.status === "active"
-    return isDemoUser || isBackendReseller ? session : null
+    const isBackendTokenSession = typeof session.accessToken === "string"
+      && typeof session.refreshToken === "string"
+      && ["platform-admin", "tenant", "reseller"].includes(session.role)
+    return isDemoUser || isBackendReseller || isBackendTokenSession ? session : null
   } catch {
     return null
   }

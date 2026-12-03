@@ -12,6 +12,7 @@ export type BackendCampaign = {
   startDate: string | null
   endDate: string | null
 }
+export type ResellerCampaign = BackendCampaign
 export type BackendApplication = {
   applicationId: string
   campaignId: string
@@ -23,7 +24,9 @@ export type BackendApplication = {
   commissionRate: number
   appliedAt: string
 }
+export type ResellerApplication = BackendApplication
 export type BackendTrackingLink = { campaign: string; trackingUrl: string; clicks: number; conversions: number; created: string }
+export type ResellerTrackingLink = BackendTrackingLink
 export type BackendCommission = { campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
 export type BackendTikTokVideo = {
   id: string
@@ -60,11 +63,12 @@ export class ResellerApiError extends Error {
   }
 }
 
-export async function resellerApi<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
+async function requestResellerApi<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
   let accessToken = getBackendAccessToken()
   if (!accessToken) throw new ResellerApiError("Sign in with a real reseller account to load this data.", 401)
   const method = options.method ?? "GET"
-  const request = (token: string) => fetch(`/api/backend/reseller/${path}`, {
+  const normalizedPath = path.replace(/^\/+/, "")
+  const request = (token: string) => fetch(`/api/backend/api/v1/reseller/${normalizedPath}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -87,6 +91,13 @@ export async function resellerApi<T>(path: string, options: { method?: "GET" | "
   }
   return result.data
 }
+
+export const resellerApi = Object.assign(requestResellerApi, {
+  campaigns: () => requestResellerApi<BackendCampaign[]>("campaigns"),
+  applications: () => requestResellerApi<BackendApplication[]>("campaigns/applications"),
+  apply: (campaignId: string) => requestResellerApi<{ id: string; campaignId: string; status: string; appliedAt: string }>(`campaigns/${encodeURIComponent(campaignId)}/applications`, { method: "POST" }),
+  trackingLinks: () => requestResellerApi<BackendTrackingLink[]>("tracking-links"),
+})
 
 export function formatCommission(type: string, rate: number, currency?: string | null) {
   if (type.toUpperCase().includes("PERCENT")) return `${rate}%`

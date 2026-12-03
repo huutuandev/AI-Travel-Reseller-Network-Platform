@@ -25,10 +25,7 @@ public class PublicTrackingController {
     @PostMapping("/{trackingCode}/visit")
     @Operation(
             summary = "Simulate a customer visit through a reseller tracking link",
-            description = "Creates a demo CONFIRMED booking. A PENDING commission "
-                    + "is created only after the booking is marked COMPLETED. "
-                    + "No payment or checkout is performed. Reuse the same "
-                    + "Idempotency-Key when retrying the same visit."
+            description = "Creates a demo CONFIRMED booking. A PENDING commission is created only after demo payment completion. No real payment is performed. Reuse the same Idempotency-Key when retrying the same visit."
     )
     public ApiResponse<MerchantBookingDtos.BookingItem> visit(
             @PathVariable String trackingCode,
@@ -38,6 +35,21 @@ public class PublicTrackingController {
         return ApiResponse.success(
                 "Demo visit recorded; confirmed booking created",
                 service.visit(trackingCode, visitId)
+        );
+    }
+
+    @PostMapping("/{trackingCode}/visits/{visitId}/simulate-payment")
+    @Operation(
+            summary = "Complete a demo payment for a tracked booking",
+            description = "Demo only: completes only the confirmed booking created for this tracking visit, then invokes the existing idempotent commission calculation. No real payment is collected."
+    )
+    public ApiResponse<MerchantBookingDtos.BookingItem> simulatePayment(
+            @PathVariable String trackingCode,
+            @PathVariable UUID visitId
+    ) {
+        return ApiResponse.success(
+                "Demo payment completed; attributed commission recorded",
+                service.simulatePayment(trackingCode, visitId)
         );
     }
 }

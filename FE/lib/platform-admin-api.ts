@@ -21,6 +21,8 @@ export type AdminOverview = {
   from: string; to: string; timezone: string
 }
 export type AdminSettings = { routeMode: "SUBDOMAIN_PREVIEW"; baseDomain: string; captionTemplate: string; videoTemplate: string; version: number; updatedAt: string | null; updatedBy: string | null }
+export type SupportRequest = { id: string; status: string; description: string; adminNote: string | null; createdAt: string; updatedAt: string; cancelledAt: string | null; resolvedAt: string | null; campaignId: string; campaignTitle: string; campaignDescription: string | null; campaignTermsText: string | null; campaignStatus: string; campaignStartDate: string | null; campaignEndDate: string | null; campaignCommissionType: string; campaignCommissionRate: number; campaignCommissionCurrency: string | null; productTitle: string; merchantId: string; merchantName: string; merchantEmail: string }
+export type CampaignVideo = { id: string; campaignId: string; supportRequestId: string | null; title: string; originalFileName: string; mediaType: string; fileSizeBytes: number; createdAt: string }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const session = getDemoSession()
@@ -64,6 +66,26 @@ export const platformAdminApi = {
   settings: () => request<AdminSettings>("/system/config"),
   updateSettings: (body: Pick<AdminSettings, "routeMode" | "baseDomain" | "captionTemplate" | "videoTemplate" | "version">) => request<AdminSettings>("/system/config", { method: "PUT", body: JSON.stringify(body) }),
   systemLogs: (page = 0, size = 20) => request<AdminPage<AdminEvent>>(`/system/logs?${query({ page, size })}`),
+  supportRequests: (params: { page?: number; size?: number; status?: string }) => request<AdminPage<SupportRequest>>(`/support-requests?${query(params)}`),
+  updateSupportRequest: (id: string, status: string, adminNote: string) => request<SupportRequest>(`/support-requests/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status, adminNote }) }),
+  supportVideos: (requestId: string) => request<CampaignVideo[]>(`/support-requests/${encodeURIComponent(requestId)}/videos`),
+  uploadSupportVideo: (requestId: string, title: string, file: File) => { const body = new FormData(); body.append("title", title); body.append("file", file); return request<CampaignVideo>(`/support-requests/${encodeURIComponent(requestId)}/video`, { method: "POST", body }) },
+  deleteSupportVideo: (videoId: string) => request<void>(`/support-requests/videos/${encodeURIComponent(videoId)}`, { method: "DELETE" }),
+  supportVideoFile: async (videoId: string) => {
+    let session = getDemoSession()
+    if (!session?.accessToken || session.role !== "platform-admin") throw new Error("Phiên quản trị không hợp lệ.")
+    let response = await fetch(`/api/backend/api/v1/admin/support-requests/videos/${encodeURIComponent(videoId)}/file`, { headers: { Authorization: `Bearer ${session.accessToken}` }, cache: "no-store" })
+    if (response.status === 401 && session.refreshToken) {
+      const refreshResponse = await fetch("/api/backend/api/v1/auth/refresh", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: session.refreshToken }), cache: "no-store" })
+      const refreshed = await refreshResponse.json().catch(() => null) as { success?: boolean; data?: { accessToken?: string; refreshToken?: string } } | null
+      if (refreshResponse.ok && refreshed?.success && refreshed.data?.accessToken && refreshed.data.refreshToken) {
+        session = { ...session, accessToken: refreshed.data.accessToken, refreshToken: refreshed.data.refreshToken }; saveDemoSession(session)
+        response = await fetch(`/api/backend/api/v1/admin/support-requests/videos/${encodeURIComponent(videoId)}/file`, { headers: { Authorization: `Bearer ${session.accessToken}` }, cache: "no-store" })
+      }
+    }
+    if (!response.ok) throw new Error(`Không tải được video (${response.status}).`)
+    return response.blob()
+  },
 }
 
 export const formatAdminDate = (value?: string | null) => value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—"

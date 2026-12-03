@@ -78,9 +78,14 @@ async function authenticatedRequest<T>(path: string, init: RequestInit = {}, may
   return parseEnvelope<T>(response)
 }
 async function authenticatedFile(path: string): Promise<Blob> {
-  const session = getDemoSession()
+  let session = getDemoSession()
   if (!session?.accessToken) throw new Error("No backend login session.")
-  const response = await fetch(`/api/backend/api/v1/merchant${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` }, cache: "no-store" })
+  let response = await fetch(`/api/backend/api/v1/merchant${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` }, cache: "no-store" })
+  if (response.status === 401 && session.refreshToken) {
+    const refreshed = await parseEnvelope<AuthTokens>(await fetch("/api/backend/api/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ refreshToken: session.refreshToken }), cache: "no-store" }))
+    session = decodeSession(refreshed); saveDemoSession(session)
+    response = await fetch(`/api/backend/api/v1/merchant${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` }, cache: "no-store" })
+  }
   if (!response.ok) throw new Error(`Download failed (${response.status}).`)
   return response.blob()
 }
@@ -159,6 +164,12 @@ export const merchantApi = {
   updateProduct: (id: string, data: unknown) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}`, body("PUT", data)),
   setProductAvailability: (id: string, availabilityStatus: string) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}/availability`, body("PATCH", { availabilityStatus })),
   campaigns: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/campaigns${qs(p)}`),
+  campaignVideos: (campaignId: string) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(campaignId)}/videos`),
+  campaignVideoLibrary: () => authenticatedRequest<unknown>("/campaign-videos"),
+  campaignVideoFile: (videoId: string) => authenticatedFile(`/campaign-videos/${encodeURIComponent(videoId)}/file`),
+  supportRequests: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/support-requests${qs(p)}`),
+  createSupportRequest: (data: { campaignId: string; description: string }) => authenticatedRequest<unknown>("/support-requests", body("POST", data)),
+  cancelSupportRequest: (id: string) => authenticatedRequest<unknown>(`/support-requests/${encodeURIComponent(id)}/cancel`, body("PATCH", {})),
   campaign: (id: string) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(id)}`),
   createCampaign: (data: unknown) => authenticatedRequest<unknown>("/campaigns", body("POST", data)),
   updateCampaign: (id: string, data: unknown) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(id)}`, body("PUT", data)),

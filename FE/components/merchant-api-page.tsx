@@ -1,4 +1,7 @@
-﻿"use client"
+"use client"
+
+import { useSearchParams } from "next/navigation"
+import { ProductMarketingVideo } from "@/components/product-marketing-video"
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
@@ -126,6 +129,8 @@ function inputValue(field: string, value: unknown) {
 
 export function MerchantApiPage({ slug }: { slug: Resource }) {
   const config = configs[slug]
+  const searchParams = useSearchParams()
+  const productId = slug === "products" ? searchParams.get("productId") : null
   const [rows, setRows] = useState<AnyRow[]>([])
   const [total, setTotal] = useState(0)
   const [query, setQuery] = useState("")
@@ -186,6 +191,25 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
       .finally(() => { if (!cancelled) setCommissionLoading(false) })
     return () => { cancelled = true }
   }, [slug])
+
+  function openProduct(id?: string) {
+    const url = new URL(window.location.href)
+    if (id) url.searchParams.set("productId", id)
+    else url.searchParams.delete("productId")
+    window.history.replaceState(null, "", url)
+  }
+
+  useEffect(() => {
+    if (!productId) return
+    let current = true
+    merchantApi.product(productId).then((product) => {
+      if (current) setSelected(product as AnyRow)
+    }, (cause: Error) => {
+      if (current) setError(cause.message)
+    })
+    return () => { current = false }
+  }, [productId])
+
 
   const commissionLeaderboard = useMemo(() => commissionRows.map((row) => {
     const amount = ["commissionPendingAmount", "commissionApprovedAmount", "commissionPayableAmount", "commissionPartiallyPaidAmount", "commissionPaidAmount"]
@@ -249,7 +273,7 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   const formFields = fieldsFor(slug)
   const actions = (row: AnyRow) => {
     const id = String(getKey(row)); const buttons: ReactNode[] = []
-    if (id && ["products","campaigns","vouchers","resellers","bookings","commissions","payouts","knowledge-documents"].includes(slug)) buttons.push(<Button key="detail" size="sm" variant="ghost" title="Xem chi tiết" onClick={() => void run(async () => { const detail = slug === "products" ? await merchantApi.product(id) : slug === "campaigns" ? await merchantApi.campaign(id) : slug === "vouchers" ? await merchantApi.voucher(id) : slug === "resellers" ? await merchantApi.reseller(id) : slug === "bookings" ? await merchantApi.booking(id) : slug === "commissions" ? await merchantApi.commission(id) : slug === "payouts" ? await merchantApi.payout(id) : await merchantApi.knowledgeDocument(id); setSelected(detail as AnyRow) }, "Đã tải chi tiết.", false)}><Eye className="size-4"/></Button>)
+    if (id && ["products","campaigns","vouchers","resellers","bookings","commissions","payouts","knowledge-documents"].includes(slug)) buttons.push(<Button key="detail" size="sm" variant="ghost" title="Xem chi tiết" onClick={() => slug === "products" ? openProduct(id) : void run(async () => { const detail = slug === "campaigns" ? await merchantApi.campaign(id) : slug === "vouchers" ? await merchantApi.voucher(id) : slug === "resellers" ? await merchantApi.reseller(id) : slug === "bookings" ? await merchantApi.booking(id) : slug === "commissions" ? await merchantApi.commission(id) : slug === "payouts" ? await merchantApi.payout(id) : await merchantApi.knowledgeDocument(id); setSelected(detail as AnyRow) }, "Đã tải chi tiết.", false)}><Eye className="size-4"/></Button>)
     if (["products","campaigns","vouchers","knowledge-documents"].includes(slug)) buttons.push(<Button key="edit" size="sm" variant="ghost" title="Chỉnh sửa" onClick={() => setEditing(row)}><Pencil className="size-4"/></Button>)
     if (slug === "products") buttons.push(<Button key="toggle" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.setProductAvailability(id, row.availabilityStatus === "AVAILABLE" ? "UNAVAILABLE" : "AVAILABLE"), "Đã cập nhật tình trạng sản phẩm.")}>{row.availabilityStatus === "AVAILABLE" ? "Ngừng bán" : "Mở bán"}</Button>)
     if (slug === "campaigns") buttons.push(<Button key="toggle" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => merchantApi.setCampaignStatus(id, row.status === "ACTIVE" ? "PAUSED" : "ACTIVE"), "Đã cập nhật chiến dịch.")}>{row.status === "ACTIVE" ? "Tạm dừng" : "Kích hoạt"}</Button>)
@@ -307,6 +331,7 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
       {loading ? <div className="flex justify-center p-12 text-slate-500"><LoaderCircle className="size-5 animate-spin"/></div> : rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500">{columns.map((key) => <th key={key} className="px-3 py-3 font-medium">{labelOf(key)}</th>)}<th className="px-3 py-3 font-medium">Thao tác</th></tr></thead><tbody>{rows.map((source, index) => { const row=flattenRow(source); return <tr key={`${String(getKey(row) ?? "row")}-${index}`} className="border-b last:border-0">{columns.map((key) => <td key={key} className="max-w-64 truncate px-3 py-3.5 text-slate-700" title={text(row[key])}>{key.toLowerCase().includes("status") ? <Badge variant="outline">{displayCell(key,row[key])}</Badge> : displayCell(key,row[key])}</td>)}<td className="px-3 py-3"><div className="flex flex-wrap gap-1">{actions(row)}</div></td></tr> })}</tbody></table></div> : <div className="py-12 text-center text-sm text-slate-500">{error ? "Không thể tải dữ liệu." : "Chưa có dữ liệu phù hợp."}</div>}
       <p className="text-xs text-slate-400">Đang hiển thị {rows.length} / {total} bản ghi</p></CardContent></Card>}
     {(selected || editing) && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => {setSelected(null);setEditing(null)}}>Đóng</Button></CardHeader>{editing ? <form onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} step="any" required={["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field)} defaultValue={inputValue(field, editing[field])} />}</label>)}</CardContent><div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value)}</p></div>)}</div>{slug === "campaigns" && selected?.id && <div className="px-5 pb-5"><MerchantCampaignVideos campaignId={String(selected.id)}/></div>}</CardContent>}</Card></div>}
+    {((selected && (slug !== "products" || getKey(selected) === productId)) || editing) && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => { if (slug === "products") openProduct(); setSelected(null); setEditing(null) }}>Đóng</Button></CardHeader>{editing ? <form onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} step="any" required={["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field)} defaultValue={inputValue(field, editing[field])} />}</label>)}</CardContent><div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value)}</p></div>)}</div>{slug === "products" && selected && <ProductMarketingVideo key={String(getKey(selected))} id={String(getKey(selected))} merchant />}</CardContent>}</Card></div>}
   </div>
 }
 

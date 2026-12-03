@@ -1,3 +1,4 @@
+import { viText } from "@/lib/ui-text"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { viText } from "@/lib/ui-text"

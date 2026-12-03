@@ -27,7 +27,7 @@ const greeting: ChatMessage = {
   role: "assistant",
   content: "Xin chào! Mình có thể giúp bạn tìm hiểu các tour và điểm đến. Bạn đang muốn đi đâu?",
 }
-const suggestions = ["Gợi ý tour phù hợp cho tôi", "Tôi muốn khám phá Việt Nam"]
+const suggestions = ["I want to book this trip", "I want to explore Vietnam"]
 
 export function CustomerChatWidget() {
   const [isOpen, setIsOpen] = useState(false)
@@ -36,7 +36,19 @@ export function CustomerChatWidget() {
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState("")
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const [demoCheckoutHref, setDemoCheckoutHref] = useState<string | null>(null)
+  const [paymentLinkReady, setPaymentLinkReady] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const trackingCode = params.get("trackingCode")
+    const visitId = params.get("visitId")
+    const product = params.get("product")
+    if (trackingCode && visitId) {
+      setDemoCheckoutHref(`/storefront/checkout?product=${encodeURIComponent(product || "halong")}&trackingCode=${encodeURIComponent(trackingCode)}&visitId=${encodeURIComponent(visitId)}`)
+    }
+  }, [])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
@@ -49,7 +61,23 @@ export function CustomerChatWidget() {
 
     setError("")
     setMessage("")
-    setMessages((current) => [...current, { id: crypto.randomUUID(), role: "user", content }])
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content }
+    const normalizedContent = content.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\u0111/g, "d")
+    const wantsToBook = /(dat|thanh toan|mua|chot tour|book|booking|checkout|pay|payment|reserve)/.test(normalizedContent)
+    if (wantsToBook) {
+      const assistantMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: demoCheckoutHref
+          ? viText("I prepared a demo checkout link for this campaign.")
+          : viText("To attribute your booking to a reseller, open this page from their campaign tracking link first."),
+      }
+      setMessages((current) => [...current, userMessage, assistantMessage])
+      setPaymentLinkReady(Boolean(demoCheckoutHref))
+      return
+    }
+
+    setMessages((current) => [...current, userMessage])
     setIsSending(true)
 
     try {
@@ -83,6 +111,7 @@ export function CustomerChatWidget() {
     window.localStorage.removeItem(SESSION_STORAGE_KEY)
     setSessionId(null)
     setMessages([greeting])
+    setPaymentLinkReady(false)
     setError("")
     setMessage("")
   }
@@ -113,11 +142,17 @@ export function CustomerChatWidget() {
                 <p className="customer-chat-bubble">{item.content}</p>
               </div>
             ))}
+            {demoCheckoutHref && paymentLinkReady && (
+              <div className="customer-chat-suggestions customer-chat-payment-link">
+                <a href={demoCheckoutHref}>{viText("Open demo payment link")}</a>
+                <small>{viText("No real payment is collected. Commission is recorded using the campaign data.")}</small>
+              </div>
+            )}
             {messages.length === 1 && !isSending && (
               <div className="customer-chat-suggestions">
                 {suggestions.map((suggestion) => (
                   <button key={suggestion} type="button" onClick={() => void sendMessage(undefined, suggestion)}>
-                    {suggestion}
+                    {viText(suggestion)}
                   </button>
                 ))}
               </div>

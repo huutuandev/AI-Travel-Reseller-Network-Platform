@@ -1,0 +1,24 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/backend/api/v1/merchant/video-library",
+    "status": 200,
+    "success": true,
+    "message": "Merchant video library",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3",
+      "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/api/v1/merchant/video-library",
+    "status": 200,
+    "success": true,
+    "message": "Merchant video library",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3",
+      "e0db1af6-94ac-4447-ae6d-d465c0134bdd"
+    ]
+  }
+]

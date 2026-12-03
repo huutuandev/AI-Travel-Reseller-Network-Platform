@@ -57,9 +57,10 @@ public class TikTokOAuthService {
     @Value("${app.integrations.tiktok.client-secret:}") private String clientSecret;
     @Value("${app.integrations.tiktok.redirect-uri:}") private String redirectUri;
 
-    public TikTokOAuthUrlResponse createAuthorizationUrl() {
+    public TikTokOAuthUrlResponse createAuthorizationUrl(String returnTo) {
         ResellerProfile profile = currentActiveReseller();
         requireConfiguration();
+        String safeReturnTo = validateReturnTo(returnTo);
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -67,7 +68,10 @@ public class TikTokOAuthService {
         RANDOM.nextBytes(verifierBytes);
         String codeVerifier = Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes);
         String codeChallenge = createCodeChallenge(codeVerifier);
-        redis.save(STATE_PREFIX + state, profile.getId() + ":" + codeVerifier, STATE_TTL_SECONDS, TimeUnit.SECONDS);
+        String encodedReturnTo = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(safeReturnTo.getBytes(StandardCharsets.UTF_8));
+        redis.save(STATE_PREFIX + state, profile.getId() + ":" + codeVerifier + ":" + encodedReturnTo,
+                STATE_TTL_SECONDS, TimeUnit.SECONDS);
         String url = UriComponentsBuilder.fromUriString("https://www.tiktok.com/v2/auth/authorize/")
                 .queryParam("client_key", clientKey)
                 .queryParam("scope", SCOPES)
@@ -89,7 +93,11 @@ public class TikTokOAuthService {
         if (separator <= 0 || separator == stateData.length() - 1)
             throw new IllegalArgumentException("OAuth state is invalid or expired; request a new authorization URL");
         String profileId = stateData.substring(0, separator);
-        String codeVerifier = stateData.substring(separator + 1);
+        int returnSeparator = stateData.indexOf(':', separator + 1);
+        String codeVerifier = returnSeparator < 0 ? stateData.substring(separator + 1)
+                : stateData.substring(separator + 1, returnSeparator);
+        String returnTo = returnSeparator < 0 ? "" : new String(Base64.getUrlDecoder()
+                .decode(stateData.substring(returnSeparator + 1)), StandardCharsets.UTF_8);
         if (providerError != null && !providerError.isBlank()) throw new IllegalArgumentException("TikTok authorization was declined");
         if (code == null || code.isBlank()) throw new IllegalArgumentException("Authorization code is required");
         requireConfiguration();
@@ -135,7 +143,8 @@ public class TikTokOAuthService {
             credentials.save(credential);
             return TikTokConnectedAccountResponse.builder().socialAccountId(account.getId()).platform(PROVIDER)
                     .username(account.getUsername()).displayName(displayName).status(account.getStatus())
-                    .tokenExpiresAt(credential.getTokenExpiresAt()).scopes(expiresScope.split(",")).build();
+                    .tokenExpiresAt(credential.getTokenExpiresAt()).scopes(expiresScope.split(","))
+                    .returnTo(returnTo).build();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("TikTok OAuth request was interrupted");
@@ -150,6 +159,28 @@ public class TikTokOAuthService {
         if (accounts.findByResellerIdAndPlatformAndUsername(resellerId, PROVIDER, base).isEmpty()) return base;
         String suffix = "_" + openId.substring(Math.max(0, openId.length() - 10));
         return base.substring(0, Math.min(base.length(), 150 - suffix.length())) + suffix;
+    }
+
+    private String validateReturnTo(String returnTo) {
+        if (returnTo == null || returnTo.isBlank()) return "";
+        URI target;
+        URI callback;
+        try {
+            target = URI.create(returnTo);
+            callback = URI.create(redirectUri);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid TikTok return URL");
+        }
+        boolean sameCallbackOrigin = target.getScheme() != null && target.getScheme().equalsIgnoreCase(callback.getScheme())
+                && target.getHost() != null && target.getHost().equalsIgnoreCase(callback.getHost())
+                && target.getPort() == callback.getPort();
+        boolean localFrontend = "http".equalsIgnoreCase(target.getScheme())
+                && ("localhost".equalsIgnoreCase(target.getHost()) || "127.0.0.1".equals(target.getHost()))
+                && target.getPort() == 3001;
+        if (target.getRawUserInfo() != null || target.getPath() == null
+                || !target.getPath().startsWith("/reseller/") || (!sameCallbackOrigin && !localFrontend))
+            throw new IllegalArgumentException("TikTok return URL must be a reseller page on this frontend");
+        return target.toString();
     }
 
     private String createCodeChallenge(String codeVerifier) {

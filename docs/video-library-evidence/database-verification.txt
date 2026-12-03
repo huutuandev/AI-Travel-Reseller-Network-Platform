@@ -1,0 +1,29 @@
+{
+  "database": "mydatabase",
+  "migration": "21:true",
+  "videoId": "3b3ffea2-7655-47f1-b75a-78a33cd9cec3",
+  "productId": "c15e2e5d-1e6a-4437-9835-1c198336c8c1",
+  "publicId": "product-videos/20000000-0000-0000-0000-000000000001/c15e2e5d-1e6a-4437-9835-1c198336c8c1/3b3ffea2-7655-47f1-b75a-78a33cd9cec3",
+  "fileName": "workspace-marketing-40s.mp4",
+  "active": true,
+  "bytes": 488990,
+  "duration": 40,
+  "campaign": {
+    "campaign_id": "ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c",
+    "product_id": "c15e2e5d-1e6a-4437-9835-1c198336c8c1",
+    "reseller_id": "30000000-0000-0000-0000-000000000001",
+    "reseller_status": "ACTIVE",
+    "application_status": "APPROVED"
+  },
+  "cloudinary": {
+    "cloudName": "do52muxfx",
+    "folder": "product-videos/20000000-0000-0000-0000-000000000001/c15e2e5d-1e6a-4437-9835-1c198336c8c1",
+    "status": 200,
+    "resourceType": "video",
+    "deliveryType": "authenticated",
+    "bytes": 488990,
+    "duration": 40,
+    "createdAt": "2026-12-03T17:14:35Z",
+    "thumbnailStatus": 200
+  }
+}

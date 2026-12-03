@@ -1,0 +1,56 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos",
+    "status": 200,
+    "success": true,
+    "message": "Marketing videos",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos",
+    "status": 200,
+    "success": true,
+    "message": "Marketing videos",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos/3b3ffea2-7655-47f1-b75a-78a33cd9cec3/play",
+    "status": 200,
+    "success": true,
+    "message": "Marketing video link"
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos/3b3ffea2-7655-47f1-b75a-78a33cd9cec3/download",
+    "status": 200,
+    "success": true,
+    "message": "Marketing video link"
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos",
+    "status": 200,
+    "success": true,
+    "message": "Marketing videos",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/backend/reseller/campaigns/ca1fdd53-1e55-4c1e-bf85-7c6e23e4bd7c/videos",
+    "status": 200,
+    "success": true,
+    "message": "Marketing videos",
+    "videoIds": [
+      "3b3ffea2-7655-47f1-b75a-78a33cd9cec3"
+    ]
+  }
+]

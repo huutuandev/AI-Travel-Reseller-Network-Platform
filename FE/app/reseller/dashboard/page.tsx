@@ -1,5 +1,6 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { viText } from "@/lib/ui-text"

@@ -12,6 +12,8 @@ import java.util.UUID;
 public interface ResellerCampaignPostRepository extends JpaRepository<ResellerCampaignPost, UUID> {
     List<ResellerCampaignPost> findByCampaignApplicationId(UUID campaignApplicationId);
     List<ResellerCampaignPost> findBySocialAccountId(UUID socialAccountId);
+    List<ResellerCampaignPost> findByCampaignApplicationIdAndTrackingLinkIdAndPlatformOrderByCreatedAtDesc(
+            UUID campaignApplicationId, UUID trackingLinkId, String platform);
     Optional<ResellerCampaignPost> findBySocialAccountIdAndPlatformAndExternalVideoId(
             UUID socialAccountId, String platform, String externalVideoId);
 }

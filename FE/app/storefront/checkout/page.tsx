@@ -18,15 +18,42 @@ export default function StorefrontCheckout() {
 function CheckoutContent() {
   const searchParams = useSearchParams()
   const item = getJourney(searchParams.get("product"))
-  const [guests, setGuests] = useState(2)
+  const trackingCode = searchParams.get("trackingCode")
+  const visitId = searchParams.get("visitId")
+  const hasTrackedBooking = Boolean(trackingCode && visitId)
+  const [guests, setGuests] = useState(hasTrackedBooking ? 1 : 2)
   const [confirmation, setConfirmation] = useState<MockBooking | null>(null)
-
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const [paymentResult, setPaymentResult] = useState<{ bookingId: string; totalAmount: number; currency: string } | null>(null)
+  const [paymentCustomer, setPaymentCustomer] = useState("")
+  const [paymentError, setPaymentError] = useState("")
+  const [paymentLoading, setPaymentLoading] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     if (!form.reportValidity()) return
     const data = new FormData(form)
     const guestCount = Number(data.get("guests"))
+    if (trackingCode && visitId) {
+      setPaymentError("")
+      setPaymentLoading(true)
+      setPaymentCustomer(`${String(data.get("firstName"))} ${String(data.get("lastName"))}`.trim())
+      try {
+        const response = await fetch(`/api/backend/api/v1/public/tracking-links/${encodeURIComponent(trackingCode)}/visits/${encodeURIComponent(visitId)}/simulate-payment`, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+        })
+        const payload = await response.json().catch(() => null) as { success?: boolean; message?: string; data?: { bookingId?: string; totalAmount?: number; currency?: string } } | null
+        if (!response.ok || payload?.success === false || !payload?.data?.bookingId) {
+          throw new Error(payload?.message || "Demo payment could not be completed. Please try again.")
+        }
+        setPaymentResult({ bookingId: payload.data.bookingId, totalAmount: Number(payload.data.totalAmount ?? 0), currency: payload.data.currency ?? "VND" })
+      } catch (cause) {
+        setPaymentError(cause instanceof Error ? cause.message : "Could not connect to the service. Please try again.")
+      } finally {
+        setPaymentLoading(false)
+      }
+      return
+    }
     setConfirmation(createMockBooking({
       productKey: item.key,
       productName: item.title,
@@ -44,10 +71,19 @@ function CheckoutContent() {
   return <div className="store-checkout-page">
     <StoreNav current="Booking" />
     <main className="checkout-shell">
-      <div className="checkout-progress" aria-label={confirmation ? "Booking progress: request confirmation" : "Booking progress: enter travel details"}><span className={confirmation ? "is-complete" : "is-current"} aria-current={!confirmation ? "step" : undefined}><i>{confirmation ? <Check className="size-3" /> : "1"}</i> {viText("TRAVEL DETAILS")}</span><b className={confirmation ? "is-complete" : ""} /><span className={confirmation ? "is-current" : ""} aria-current={confirmation ? "step" : undefined}><i>2</i> {viText("REQUEST CONFIRMATION")}</span></div>
-      <div className="checkout-title"><span className="overline">{confirmation ? "REQUEST CONFIRMATION" : "A GOOD JOURNEY STARTS HERE"}</span><h1>{confirmation ? "Your request is ready" : "Secure checkout"}</h1><p>{confirmation ? `Your sample request for ${item.title} has been prepared. No payment or reservation was created.` : "Share a few details so your travel partner can prepare your request."}</p></div>
+      <div className="checkout-progress" aria-label={confirmation || paymentResult ? viText("Booking progress: confirmation") : viText("Booking progress: travel details")}><span className={confirmation || paymentResult ? "is-complete" : "is-current"} aria-current={!confirmation && !paymentResult ? "step" : undefined}><i>{confirmation || paymentResult ? <Check className="size-3" /> : "1"}</i> {viText("TRAVEL DETAILS")}</span><b className={confirmation || paymentResult ? "is-complete" : ""} /><span className={confirmation || paymentResult ? "is-current" : ""} aria-current={confirmation || paymentResult ? "step" : undefined}><i>2</i> {viText("REQUEST CONFIRMATION")}</span></div>
+      <div className="checkout-title"><span className="overline">{paymentResult ? viText("DEMO PAYMENT COMPLETED") : confirmation ? viText("REQUEST CONFIRMATION") : viText("A GOOD JOURNEY STARTS HERE")}</span><h1>{paymentResult ? viText("Demo payment complete") : confirmation ? viText("Your request is ready") : viText("Secure checkout")}</h1><p>{paymentResult ? viText("The tracked booking is now completed in the database. The backend calculated commission using the campaign terms. No real money was charged.") : confirmation ? viText("Your sample request has been prepared. No real payment or reservation was created.") : viText("Share a few details so your travel partner can prepare your request.")}</p></div>
 
-      {confirmation ? <section className="checkout-confirmation"><span className="confirmation-mark"><Check /></span><span className="overline">{viText("SAMPLE REQUEST PREPARED")}</span><h2>Thank you, {confirmation.firstName}.</h2><p>{viText("Your request for")} <strong>{item.title}</strong> {viText("is recorded in this prototype. No payment was taken and no travel reservation was created.")}</p><div className="checkout-confirmation-ref">{viText("Sample reference")} <strong>{confirmation.reference}</strong></div><Link className="checkout-primary-button" href="/storefront">{viText("Return to the collection")} <span>↗</span></Link></section> : <div className="checkout-layout">
+      {paymentResult || confirmation ? <section className="checkout-confirmation">
+        <span className="confirmation-mark"><Check /></span>
+        <span className="overline">{paymentResult ? viText("DEMO PAYMENT COMPLETED") : viText("SAMPLE REQUEST PREPARED")}</span>
+        <h2>{paymentResult ? `${viText("Thank you")}, ${paymentCustomer}.` : `${viText("Thank you")}, ${confirmation?.firstName}.`}</h2>
+        <p>{paymentResult ? viText("The tracked booking is now completed in the database. The backend calculated commission using the campaign terms. No real money was charged.") : <>{viText("Your request for")} <strong>{item.title}</strong> {viText("is recorded in this prototype. No payment was taken and no travel reservation was created.")}</>}</p>
+        {paymentError && <p className="checkout-payment-error" role="alert">{paymentError}</p>}
+        {paymentResult && <div className="checkout-confirmation-ref">{viText("Demo booking amount")} <strong>{paymentResult.totalAmount.toLocaleString("vi-VN")} {paymentResult.currency}</strong></div>}
+        <div className="checkout-confirmation-ref">{paymentResult ? viText("Booking reference") : viText("Sample reference")} <strong>{paymentResult?.bookingId ?? confirmation?.reference}</strong></div>
+        <Link className="checkout-primary-button" href="/storefront">{viText("Return to the collection")} <span aria-hidden="true">&nearr;</span></Link>
+      </section> : <div className="checkout-layout">
         <form className="checkout-form checkout-form-reference" onSubmit={submit}>
           <p className="checkout-required-note"><span aria-hidden="true">*</span> {viText("Required fields")}</p>
           <section className="checkout-form-section">
@@ -62,11 +98,12 @@ function CheckoutContent() {
 
           <section className="checkout-form-section checkout-trip-section">
             <div className="checkout-form-heading"><span className="checkout-section-icon"><CalendarDays /></span><div><h2>{viText("Your trip")}</h2><p>{viText("Choose a preferred date and party size.")}</p></div></div>
-            <div className="checkout-fields"><label><span>{viText("Preferred travel date")} <b className="checkout-required-marker" aria-hidden="true">*</b></span><input type="date" name="travelDate" min="2026-10-19" required /></label><label><span>{viText("Number of guests")}</span><select name="guests" value={guests} onChange={(event) => setGuests(Number(event.target.value))}>{[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "guest" : "guests"}</option>)}</select></label></div>
+            <div className="checkout-fields"><label><span>{viText("Preferred travel date")} <b className="checkout-required-marker" aria-hidden="true">*</b></span><input type="date" name="travelDate" min="2026-10-19" required /></label><label><span>{viText("Number of guests")}</span><select name="guests" value={guests} onChange={(event) => setGuests(Number(event.target.value))}>{(hasTrackedBooking ? [1] : [1, 2, 3, 4]).map((count) => <option key={count} value={count}>{count} {count === 1 ? "guest" : "guests"}</option>)}</select></label></div>
           </section>
 
-          <div className="checkout-inline-note"><CreditCard /><p><strong>{viText("No payment details required")}</strong><span>{viText("This prototype does not process payments or send a real reservation request.")}</span></p></div>
-          <button className="checkout-primary-button checkout-submit" type="submit">{viText("Prepare sample request")} <span>↗</span></button>
+          <div className="checkout-inline-note"><CreditCard /><p><strong>{trackingCode && visitId ? viText("Demo payment only") : viText("No payment details required")}</strong><span>{trackingCode && visitId ? viText("This is a simulated payment. It completes the tracked booking and records commission using the backend campaign rules; no real money is collected.") : viText("This prototype does not process payments or send a real reservation request.")}</span></p></div>
+          {paymentError && <p className="checkout-payment-error" role="alert">{paymentError}</p>}
+          <button className="checkout-primary-button checkout-submit" type="submit" disabled={paymentLoading}>{paymentLoading ? viText("Processing demo payment") : trackingCode && visitId ? viText("Complete demo payment") : viText("Prepare sample request")} <span aria-hidden="true">&nearr;</span></button>
         </form>
 
         <aside className="checkout-aside">

@@ -1,0 +1,27 @@
+{
+  "database": "mydatabase",
+  "migration": "21:true",
+  "videoId": "e0db1af6-94ac-4447-ae6d-d465c0134bdd",
+  "productId": "c420d6fe-3165-404f-82d2-97f05ee16e29",
+  "publicId": "product-videos/20000000-0000-0000-0000-000000000001/c420d6fe-3165-404f-82d2-97f05ee16e29/e0db1af6-94ac-4447-ae6d-d465c0134bdd",
+  "fileName": "evidence-1796317135027.mp4",
+  "active": true,
+  "bytes": 2262,
+  "duration": 1,
+  "campaign": {
+    "campaign_id": "a2a763c1-632e-4848-91d4-83c57afb012e",
+    "product_id": "c420d6fe-3165-404f-82d2-97f05ee16e29",
+    "reseller_id": "30000000-0000-0000-0000-000000000001",
+    "reseller_status": "ACTIVE",
+    "application_status": "APPROVED"
+  },
+  "cloudinary": {
+    "status": 200,
+    "resourceType": "video",
+    "deliveryType": "authenticated",
+    "bytes": 2262,
+    "duration": 1,
+    "createdAt": "2026-12-03T16:58:57Z",
+    "thumbnailStatus": 200
+  }
+}

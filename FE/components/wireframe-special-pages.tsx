@@ -1,5 +1,7 @@
 "use client"
 
+import { ProductMarketingVideo } from "@/components/product-marketing-video"
+
 import { viText } from "@/lib/ui-text"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
@@ -482,6 +484,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
         <div className="flex min-w-0 flex-col gap-3"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.12em] text-slate-700">{viText("Campaign photos")}</p><p className="mt-1 text-xs text-slate-500">{viText("Select a photo to view it larger.")}</p></div><div className="flex gap-1.5"><Button type="button" variant="outline" size="icon" aria-label={viText("Previous campaign photo")} onClick={()=>moveGallery(-1)} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronLeft className="size-4"/></Button><Button type="button" variant="outline" size="icon" aria-label={viText("Next campaign photo")} onClick={()=>moveGallery(1)} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronRight className="size-4"/></Button></div></div><div className="grid flex-1 grid-cols-2 grid-rows-2 gap-2.5">{visibleGalleryImages.map(index=>{const photo=galleryImages[index];return <button type="button" key={photo.src} onClick={()=>setActiveImageIndex(index)} aria-label={`View ${photo.caption.toLowerCase()} photo`} aria-pressed={activeImageIndex===index} className={`group/photo relative min-h-[90px] overflow-hidden rounded-xl border bg-white text-left transition ${activeImageIndex===index?"border-emerald-700 ring-2 ring-emerald-700/20":"border-slate-200 hover:border-emerald-300"}`}><Image src={photo.src} alt="" fill sizes="(max-width: 1023px) 45vw, 20vw" className="object-cover transition duration-300 group-hover/photo:scale-105"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2.5 pb-2 pt-5 text-[9px] font-semibold tracking-wide text-white">{photo.caption}</span></button>})}</div></div>
       </div>
     </section>
+    {backendMode && resolvedCampaignId && <ProductMarketingVideo key={resolvedCampaignId} id={resolvedCampaignId} />}
     {participation?.status==="Active"&&(
       <Card className="overflow-hidden rounded-2xl border-slate-200/80 shadow-sm">
         <CardHeader className="border-b border-slate-100 bg-gradient-to-r from-white via-slate-50/80 to-sky-50/70 p-5 sm:p-6">

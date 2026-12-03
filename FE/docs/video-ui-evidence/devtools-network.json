@@ -1,0 +1,31 @@
+{
+  "stableMobile": {
+    "width": 358,
+    "scrollWidth": 358,
+    "left": 16,
+    "right": 374
+  },
+  "failedResources": [
+    {
+      "stage": "merchant",
+      "status": 404,
+      "origin": "https://res.cloudinary.com",
+      "cloudError": "Resource not found - [asset]",
+      "resourceType": "image"
+    },
+    {
+      "stage": "merchant",
+      "status": 404,
+      "origin": "https://res.cloudinary.com",
+      "cloudError": "Resource not found - [asset]",
+      "resourceType": "image"
+    },
+    {
+      "stage": "merchant",
+      "status": 404,
+      "origin": "https://res.cloudinary.com",
+      "cloudError": "Resource not found - [asset]",
+      "resourceType": "image"
+    }
+  ]
+}

@@ -41,6 +41,22 @@ public class AiContent {
     @Column(name = "media_url", columnDefinition = "TEXT")
     private String mediaUrl;
 
+    @Column(name = "original_file_name", length = 255)
+    private String originalFileName;
+
+    @Column(name = "media_type", length = 100)
+    private String mediaType;
+
+    @Column(name = "file_size_bytes")
+    private Long fileSizeBytes;
+
+    @Column(name = "storage_key", length = 100)
+    private String storageKey;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "support_request_id")
+    private CampaignSupportRequest supportRequest;
+
     @Column(name = "thumbnail_url", columnDefinition = "TEXT")
     private String thumbnailUrl;
 

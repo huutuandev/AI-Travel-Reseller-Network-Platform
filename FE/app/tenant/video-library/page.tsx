@@ -2,13 +2,17 @@
 
 import { viText } from "@/lib/ui-text"
 import Image from "next/image"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Film, Play, Search, Sparkles, Upload, Video, WandSparkles, Clock3, MapPin, CircleDollarSign } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { storefrontJourneys } from "@/lib/storefront-data"
+import { MerchantVideoLibrarySection } from "@/components/merchant-video-library-section"
+import { MerchantVideoSupportRequests } from "@/components/merchant-video-support-requests"
+import { getDemoSession } from "@/lib/mock-auth"
+import { merchantApi } from "@/lib/merchant/api"
 
 type VideoSource = "AI generated" | "Business upload"
 type VideoAsset = {
@@ -24,8 +28,8 @@ type VideoAsset = {
 }
 
 const referenceVideoRates: Record<string, number> = { "5 seconds": 0.6, "10 seconds": 1.2, "15 seconds": 1.8, "30 seconds": 3.6, "60 seconds": 7.2 }
-const assistedCreationFeePerVideo = 0.4
 const googleFlowUrl = "https://flow.google.com/shared/tool/e9a9b521-d33c-471c-a184-6cabc64a6601"
+type CampaignChoice = { id: string; title: string; description?: string | null; status?: string; product?: { title?: string } }
 
 const sampleVideos: VideoAsset[] = [
   { id: "v-01", title: "A weekend among the karsts", campaign: "Ha Long Bay Weekend Escape", source: "AI generated", updated: "Hôm nay · 10:42", duration: "0:32", image: storefrontJourneys[0].image },
@@ -46,13 +50,44 @@ export default function TenantVideoLibraryPage() {
   const [videoLength, setVideoLength] = useState("30 seconds")
   const [videoCount, setVideoCount] = useState("1")
   const [assistedCreation, setAssistedCreation] = useState(false)
+  const [campaigns, setCampaigns] = useState<CampaignChoice[]>([])
+  const [campaignsLoading, setCampaignsLoading] = useState(true)
+  const [supportSubmitting, setSupportSubmitting] = useState(false)
+  const [supportError, setSupportError] = useState("")
+  const [requestsRefreshToken, setRequestsRefreshToken] = useState(0)
   const requestedVideoCount = Number(videoCount)
   const safeVideoCount = Number.isSafeInteger(requestedVideoCount) && requestedVideoCount >= 1 ? requestedVideoCount : 1
   const apiCostPerVideo = referenceVideoRates[videoLength] ?? referenceVideoRates["30 seconds"]
-  const serviceFeePerVideo = assistedCreation ? assistedCreationFeePerVideo : 0
-  const costPerVideo = apiCostPerVideo + serviceFeePerVideo
-  const estimatedCost = costPerVideo * safeVideoCount
+  const estimatedCost = apiCostPerVideo * safeVideoCount
+  const selectedMerchantCampaign = campaigns.find((campaign) => campaign.id === selectedCampaign)
   const activeJourney = storefrontJourneys.find((journey) => journey.key === selectedCampaign) ?? storefrontJourneys[0]
+  const activeCampaignTitle = selectedMerchantCampaign?.title ?? activeJourney.title
+  const activeCampaignDescription = selectedMerchantCampaign?.description || activeJourney.description
+
+  useEffect(() => {
+    const session = getDemoSession()
+    if (!session?.accessToken || session.role !== "tenant") {
+      setCampaignsLoading(false)
+      return
+    }
+    let cancelled = false
+    async function loadCampaigns() {
+      try {
+        const result = await merchantApi.campaigns({ page: 0, size: 100 }) as { content?: CampaignChoice[]; items?: CampaignChoice[] } | CampaignChoice[]
+        const list = Array.isArray(result) ? result : result.items ?? result.content ?? []
+        if (!cancelled) {
+          setCampaigns(list)
+          if (list.length) setSelectedCampaign((current) => list.some((campaign) => campaign.id === current) ? current : list[0].id)
+        }
+      } catch (cause) {
+        if (!cancelled) setSupportError(cause instanceof Error ? cause.message : "Không thể tải danh sách campaign.")
+      } finally {
+        if (!cancelled) setCampaignsLoading(false)
+      }
+    }
+    void loadCampaigns()
+    return () => { cancelled = true }
+  }, [])
 
   const filteredVideos = useMemo(() => videos.filter((video) => {
     const matchesSource = filter === "All videos" || video.source === filter
@@ -82,6 +117,31 @@ export default function TenantVideoLibraryPage() {
     setMessage(`Đã thêm ${selected.length} video vào bản xem trước trên trình duyệt này.`)
   }
 
+  async function sendSupportRequest() {
+    if (!getDemoSession()?.accessToken || !selectedMerchantCampaign) {
+      setSupportError("Vui lòng đăng nhập tài khoản merchant và chọn campaign hợp lệ để gửi yêu cầu.")
+      return
+    }
+    setSupportSubmitting(true)
+    setSupportError("")
+    try {
+      const description = [
+        "Yêu cầu hỗ trợ tạo video bằng AI",
+        `Phong cách: ${videoStyle}`,
+        `Thời lượng mục tiêu: ${videoLength}`,
+        `Số lượng video: ${safeVideoCount}`,
+      ].join("\n")
+      await merchantApi.createSupportRequest({ campaignId: selectedMerchantCampaign.id, description })
+      setMessage(`Đã gửi yêu cầu hỗ trợ tạo video cho campaign “${selectedMerchantCampaign.title}”.`)
+      setRequestsRefreshToken((current) => current + 1)
+      setGeneratorOpen(false)
+    } catch (cause) {
+      setSupportError(cause instanceof Error ? cause.message : "Không thể gửi yêu cầu hỗ trợ.")
+    } finally {
+      setSupportSubmitting(false)
+    }
+  }
+
   const aiCount = videos.filter((video) => video.source === "AI generated").length
   const uploadCount = videos.filter((video) => video.source === "Business upload").length
 
@@ -107,6 +167,9 @@ export default function TenantVideoLibraryPage() {
     <section className="grid gap-4 sm:grid-cols-3" aria-label={viText("Video library summary")}>
       {[{ label: "All videos", value: videos.length, icon: Video, detail: "In your media library" }, { label: "AI generated", value: aiCount, icon: Sparkles, detail: "Created for campaigns" }, { label: "Business uploads", value: uploadCount, icon: Upload, detail: "Added by your team" }].map(({ label, value, icon: Icon, detail }) => <Card key={label} className="border-slate-200/80 shadow-sm"><CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5"><div><p className="text-sm font-medium text-slate-500">{viText(label)}</p><p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{viText(detail)}</p></div><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"><Icon className="size-5" /></span></CardContent></Card>)}
     </section>
+
+    <MerchantVideoLibrarySection />
+    <MerchantVideoSupportRequests refreshToken={requestsRefreshToken} />
 
     <section className="space-y-4">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -146,10 +209,11 @@ export default function TenantVideoLibraryPage() {
           <div className="mt-5 grid gap-5 md:grid-cols-[1fr_0.9fr]">
             <div className="space-y-4">
               <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-campaign">{viText("Campaign")}
-                <select id="video-campaign" value={selectedCampaign} onChange={(event) => setSelectedCampaign(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
-                  {storefrontJourneys.map((journey) => <option key={journey.key} value={journey.key}>{journey.title}</option>)}
+                <select id="video-campaign" value={selectedCampaign} onChange={(event) => setSelectedCampaign(event.target.value)} disabled={campaignsLoading} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
+                  {campaigns.length ? campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.title}</option>) : storefrontJourneys.map((journey) => <option key={journey.key} value={journey.key}>{journey.title}</option>)}
                 </select>
               </label>
+              {!campaignsLoading && getDemoSession()?.accessToken && campaigns.length === 0 && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">Tài khoản chưa có campaign để gửi yêu cầu tạo video.</p>}
               <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-style">{viText("Creative style")}
                 <select id="video-style" value={videoStyle} onChange={(event) => setVideoStyle(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
                   <option>{viText("Cinematic travel")}</option><option>{viText("Social media upbeat")}</option><option>{viText("Quiet and premium")}</option>
@@ -166,7 +230,7 @@ export default function TenantVideoLibraryPage() {
               </label>
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-slate-700">
                 <input type="checkbox" checked={assistedCreation} onChange={(event) => setAssistedCreation(event.target.checked)} className="mt-0.5 size-4 accent-emerald-800" />
-                <span><span className="block font-semibold text-emerald-950">Nhờ chúng tôi tạo video</span><span className="mt-1 block text-xs leading-5 text-slate-600">Cộng phí hỗ trợ {`$${assistedCreationFeePerVideo.toFixed(2)}`} cho mỗi video.</span></span>
+                <span><span className="block font-semibold text-emerald-950">Nhờ chúng tôi tạo video</span><span className="mt-1 block text-xs leading-5 text-slate-600">Gửi campaign và thông tin video cho Admin hỗ trợ tạo.</span></span>
               </label>
             </div>
 
@@ -174,22 +238,23 @@ export default function TenantVideoLibraryPage() {
               <div className="relative aspect-[16/9] bg-slate-100"><Image src={activeJourney.image} alt={viText(activeJourney.short)} fill sizes="(max-width: 768px) 100vw, 40vw" className="object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent"/><span className="absolute bottom-3 left-3 right-3 text-sm font-semibold text-white">{viText(activeJourney.feature)}</span></div>
               <div className="space-y-3 p-4">
                 <p className="text-xs font-semibold uppercase tracking-[.14em] text-emerald-800">{viText("Campaign brief")}</p>
-                <h3 className="font-semibold text-slate-900">{viText(activeJourney.title)}</h3>
-                <p className="text-sm leading-5 text-slate-600">{viText(activeJourney.description)}</p>
+                <h3 className="font-semibold text-slate-900">{viText(activeCampaignTitle)}</h3>
+                <p className="text-sm leading-5 text-slate-600">{viText(activeCampaignDescription)}</p>
                 <div className="flex flex-wrap gap-2 text-xs text-slate-600"><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><MapPin className="size-3.5"/>{activeJourney.short}</span><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><Clock3 className="size-3.5"/>{viText(videoLength)}</span></div>
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5">
+                {assistedCreation ? <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3.5 text-sm leading-6 text-sky-950">Các thông tin campaign, phong cách, thời lượng và số lượng video sẽ được gửi cho Admin. Yêu cầu này chưa thực hiện thanh toán.</div> : <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5">
                   <div className="flex items-center gap-2 text-emerald-800"><CircleDollarSign className="size-4"/><span className="text-xs font-semibold uppercase tracking-wide">{viText("Reference API cost")}</span></div>
-                  <div className="mt-2 space-y-1.5 text-xs text-slate-600"><div className="flex justify-between gap-3"><span>Chi phí API tham khảo ({videoLength}) × {safeVideoCount}</span><span>${(apiCostPerVideo * safeVideoCount).toFixed(2)}</span></div>{assistedCreation && <div className="flex justify-between gap-3"><span>Phí hỗ trợ tạo video × {safeVideoCount}</span><span>${(serviceFeePerVideo * safeVideoCount).toFixed(2)}</span></div>}<div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2"><span className="font-semibold text-slate-800">Tổng chi phí tham khảo</span><strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong></div></div>
-                </div>
+                  <div className="mt-2 space-y-1.5 text-xs text-slate-600"><div className="flex justify-between gap-3"><span>Chi phí API tham khảo ({videoLength}) × {safeVideoCount}</span><span>${(apiCostPerVideo * safeVideoCount).toFixed(2)}</span></div><div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2"><span className="font-semibold text-slate-800">Tổng chi phí tham khảo</span><strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong></div></div>
+                </div>}
               </div>
             </div>
           </div>
 
           <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-4 sm:flex-row sm:justify-end">
             <Button variant="outline" className="h-10" onClick={() => setGeneratorOpen(false)}>{viText("Cancel")}</Button>
-            <a href={googleFlowUrl} target="_blank" rel="noopener noreferrer" onClick={() => setGeneratorOpen(false)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-900"><Sparkles className="size-4"/>Tạo ý tưởng video</a>
+            {assistedCreation ? <Button type="button" disabled={supportSubmitting || campaignsLoading} onClick={() => void sendSupportRequest()} className="h-10 bg-emerald-800 hover:bg-emerald-900"><Sparkles className="size-4"/>{supportSubmitting ? "Đang gửi yêu cầu…" : "Gửi yêu cầu hỗ trợ"}</Button> : <a href={googleFlowUrl} target="_blank" rel="noopener noreferrer" onClick={() => setGeneratorOpen(false)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-900"><Sparkles className="size-4"/>Tạo ý tưởng video</a>}
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>
+          {supportError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{supportError}</p>}
+          {!assistedCreation && <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>}
         </div>
       </DialogContent>
     </Dialog>

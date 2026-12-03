@@ -27,7 +27,7 @@ export type BackendApplication = {
 export type ResellerApplication = BackendApplication
 export type BackendTrackingLink = { campaign: string; trackingUrl: string; clicks: number; conversions: number; created: string }
 export type ResellerTrackingLink = BackendTrackingLink
-export type BackendCommission = { campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
+export type BackendCommission = { id: string; campaign: string; orderAmount: number; commissionAmount: number; currency: string; status: string; createdAt: string }
 export type BackendTikTokVideo = {
   id: string
   title: string | null

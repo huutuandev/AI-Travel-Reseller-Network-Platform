@@ -16,7 +16,9 @@ export default function ProductDetailPage() {
 function ProductDetailContent() {
   const searchParams = useSearchParams()
   const item = getJourney(searchParams.get("product"))
-  const checkout = `/storefront/checkout?product=${item.key}`
+  const trackingCode = searchParams.get("trackingCode")
+  const visitId = searchParams.get("visitId")
+  const checkout = `/storefront/checkout?product=${item.key}${trackingCode && visitId ? `&trackingCode=${encodeURIComponent(trackingCode)}&visitId=${encodeURIComponent(visitId)}` : ""}`
   const galleryImages = [
     { src: item.image, alt: `${item.short}, Vietnam`, region: item.region, short: item.short, caption: "COVER PHOTO", key: item.key },
     ...(item.key === "halong"

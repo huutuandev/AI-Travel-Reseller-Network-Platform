@@ -2,7 +2,7 @@ const configuredBackendUrl = (process.env.BACKEND_API_BASE_URL || process.env.BA
 const backendUrls = configuredBackendUrl
   ? [configuredBackendUrl.replace(/\/$/, "")]
   : ["http://localhost:8080", "http://backend:8080"]
-const allowedPrefixes = ["api/v1/auth", "api/v1/merchant", "api/v1/admin", "api/v1/reseller"]
+const allowedPrefixes = ["api/v1/auth", "api/v1/merchant", "api/v1/admin", "api/v1/reseller", "api/v1/public/tracking-links"]
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
@@ -13,6 +13,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
 
   const incomingUrl = new URL(request.url)
   const headers = new Headers()
+  for (const name of ["accept", "authorization", "content-type", "idempotency-key"]) {
   const videoUpload = /^api\/v1\/merchant\/products\/[\da-f-]+\/videos(?:\/[\da-f-]+)?$/i.test(apiPath)
     && (request.method === "POST" || request.method === "PUT")
   for (const name of ["accept", "authorization", "content-type"]) {

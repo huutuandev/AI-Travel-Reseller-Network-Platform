@@ -11,6 +11,7 @@ import com.aitravel.reseller.exception.ResourceNotFoundException;
 import com.aitravel.reseller.repository.BookingRepository;
 import com.aitravel.reseller.repository.TrackingLinkRepository;
 import com.aitravel.reseller.repository.merchant.MerchantBookingQueryRepository;
+import com.aitravel.reseller.repository.merchant.MerchantCommissionPayoutRepository;
 import com.aitravel.reseller.service.RedisService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class TrackingVisitService {
     private final TrackingLinkRepository trackingLinkRepository;
     private final BookingRepository bookingRepository;
     private final MerchantBookingQueryRepository bookingQueryRepository;
+    private final MerchantCommissionPayoutRepository financeRepository;
     private final RedisService redisService;
 
     @Transactional
@@ -154,6 +156,61 @@ public class TrackingVisitService {
         }
     }
 
+    @Transactional
+    public MerchantBookingDtos.BookingItem simulatePayment(
+            String rawTrackingCode,
+            UUID visitId
+    ) {
+        String trackingCode = normalizeTrackingCode(rawTrackingCode);
+        if (visitId == null) {
+            throw new IllegalArgumentException("Idempotency-Key is required");
+        }
+
+        TrackingLink trackingLink = trackingLinkRepository
+                .findByTrackingCode(trackingCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Tracking link not found"));
+        String idempotencyKey = "tracking:visit:" + trackingCode + ":" + visitId;
+        String cachedBookingId = redisService.get(idempotencyKey);
+        if (cachedBookingId == null || PROCESSING.equals(cachedBookingId)) {
+            throw new ResourceNotFoundException("No active demo checkout was found for this visit");
+        }
+
+        final UUID bookingId;
+        try {
+            bookingId = UUID.fromString(cachedBookingId);
+        } catch (IllegalArgumentException exception) {
+            redisService.delete(idempotencyKey);
+            throw new IllegalStateException("Stored visit result is invalid; restart the demo checkout");
+        }
+
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking for this visit was not found"));
+        UUID merchantId = trackingLink.getCampaignApplication()
+                .getCampaign().getProduct().getMerchant().getId();
+        if (!merchantId.equals(booking.getMerchant().getId())
+                || booking.getTrackingLink() == null
+                || !trackingLink.getId().equals(booking.getTrackingLink().getId())) {
+            throw new IllegalStateException("Booking does not belong to this tracking visit");
+        }
+
+        if ("CONFIRMED".equals(booking.getBookingStatus())) {
+            int updated = bookingQueryRepository.transitionToCompleted(merchantId, bookingId);
+            if (updated != 1) {
+                Booking latest = bookingRepository.findById(bookingId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Booking was not found"));
+                if (!"COMPLETED".equals(latest.getBookingStatus())) {
+                    throw new IllegalStateException("Booking status changed; refresh and try again");
+                }
+            }
+        } else if (!"COMPLETED".equals(booking.getBookingStatus())) {
+            throw new IllegalStateException("Only a confirmed booking can complete demo payment");
+        }
+
+        // Reuses the existing idempotent DB commission calculation based on the campaign snapshot.
+        financeRepository.createCommissionForCompletedBooking(merchantId, bookingId);
+        return bookingQueryRepository.findDetailForMerchant(merchantId, bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Completed booking could not be loaded"));
+    }
     private MerchantBookingDtos.BookingItem existingBooking(
             String cachedBookingId,
             String idempotencyKey,

@@ -2,13 +2,44 @@
 
 import { viText } from "@/lib/ui-text"
 import Image from "next/image"
-import { useMemo, useRef, useState } from "react"
-import { Film, Play, Search, Sparkles, Upload, Video, WandSparkles, Clock3, MapPin, CircleDollarSign } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CircleDollarSign,
+  Clock3,
+  Code2,
+  Copy,
+  ExternalLink,
+  Film,
+  MapPin,
+  Play,
+  Search,
+  Sparkles,
+  Upload,
+  Video,
+  WandSparkles,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { storefrontJourneys } from "@/lib/storefront-data"
+import { merchantApi, type MerchantBranding } from "@/lib/merchant/api"
+import {
+  buildDraftFromBackendCampaign,
+  buildDraftFromSampleJourney,
+  extractFirstImageUrl,
+  formatDestination,
+  toVideoStudioJson,
+  type BackendCampaignRecord,
+  type BackendProductRecord,
+  type BackendVoucherRecord,
+  type VideoCampaignOption,
+  type VideoStudioFormDraft,
+} from "@/lib/merchant/video-studio-json"
 
 type VideoSource = "AI generated" | "Business upload"
 type VideoAsset = {
@@ -23,7 +54,21 @@ type VideoAsset = {
   status?: "Ready" | "Draft preview"
 }
 
-const referenceVideoRates: Record<string, number> = { "5 seconds": 0.6, "10 seconds": 1.2, "15 seconds": 1.8, "30 seconds": 3.6, "60 seconds": 7.2 }
+const durationOptions = [
+  { value: "5 seconds", label: "5 giây", rate: 0.6 },
+  { value: "10 seconds", label: "10 giây", rate: 1.2 },
+  { value: "15 seconds", label: "15 giây", rate: 1.8 },
+  { value: "30 seconds", label: "30 giây", rate: 3.6 },
+  { value: "40 seconds", label: "40 giây", rate: 4.8 },
+  { value: "60 seconds", label: "60 giây", rate: 7.2 },
+] as const
+
+const styleOptions = [
+  { value: "Cinematic travel", label: "Phong cách điện ảnh" },
+  { value: "Social media upbeat", label: "Năng động mạng xã hội" },
+  { value: "Quiet and premium", label: "Tối giản & cao cấp" },
+] as const
+
 const assistedCreationFeePerVideo = 0.4
 const googleFlowUrl = "https://flow.google.com/shared/tool/e9a9b521-d33c-471c-a184-6cabc64a6601"
 
@@ -34,31 +79,192 @@ const sampleVideos: VideoAsset[] = [
   { id: "v-04", title: "The coast, just before sunset", campaign: "Ha Long Bay Weekend Escape", source: "Business upload", updated: "16/10 · 09:30", duration: "0:48", image: storefrontJourneys[0].image },
 ]
 
+const sampleCampaignOptions: VideoCampaignOption[] = storefrontJourneys.map((journey) => ({
+  id: journey.key,
+  source: "sample",
+  title: journey.title,
+  shortDestination: journey.short,
+  description: journey.description,
+  image: journey.image,
+  feature: journey.feature,
+  journey,
+}))
+
+function extractPageItems<T>(payload: unknown): T[] {
+  if (!payload || typeof payload !== "object") return []
+  const record = payload as { items?: unknown; content?: unknown }
+  if (Array.isArray(record.items)) return record.items as T[]
+  if (Array.isArray(record.content)) return record.content as T[]
+  if (Array.isArray(payload)) return payload as T[]
+  return []
+}
+
 export default function TenantVideoLibraryPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [videos, setVideos] = useState(sampleVideos)
   const [filter, setFilter] = useState<"All videos" | VideoSource>("All videos")
   const [search, setSearch] = useState("")
   const [message, setMessage] = useState("")
+
+  const [campaignOptions, setCampaignOptions] = useState<VideoCampaignOption[]>(sampleCampaignOptions)
+  const [merchantBranding, setMerchantBranding] = useState<MerchantBranding | null>(null)
+  const [merchantVouchers, setMerchantVouchers] = useState<BackendVoucherRecord[]>([])
+
   const [generatorOpen, setGeneratorOpen] = useState(false)
-  const [selectedCampaign, setSelectedCampaign] = useState(storefrontJourneys[0].key)
-  const [videoStyle, setVideoStyle] = useState("Cinematic travel");
-  const [videoLength, setVideoLength] = useState("30 seconds")
+  const [modalStep, setModalStep] = useState<1 | 2>(1)
+  const [selectedCampaignId, setSelectedCampaignId] = useState(sampleCampaignOptions[0].id)
+  const [videoStyle, setVideoStyle] = useState<string>("Cinematic travel")
+  const [videoLength, setVideoLength] = useState<string>("40 seconds")
   const [videoCount, setVideoCount] = useState("1")
   const [assistedCreation, setAssistedCreation] = useState(false)
+
+  const [studioDraft, setStudioDraft] = useState<VideoStudioFormDraft | null>(null)
+  const [showRawJson, setShowRawJson] = useState(false)
+  const [copiedState, setCopiedState] = useState<"idle" | "copied" | "error">("idle")
+  const [stepNotice, setStepNotice] = useState("")
+
+  useEffect(() => {
+    let active = true
+    async function loadMerchantContext() {
+      const [campaignsRes, productsRes, brandingRes, vouchersRes] = await Promise.allSettled([
+        merchantApi.campaigns({ page: 0, size: 100 }),
+        merchantApi.products({ page: 0, size: 100 }),
+        merchantApi.branding(),
+        merchantApi.vouchers({ page: 0, size: 100 }),
+      ])
+      if (!active) return
+
+      if (brandingRes.status === "fulfilled" && brandingRes.value) {
+        setMerchantBranding(brandingRes.value)
+      }
+      if (vouchersRes.status === "fulfilled") {
+        setMerchantVouchers(extractPageItems<BackendVoucherRecord>(vouchersRes.value))
+      }
+
+      if (campaignsRes.status === "fulfilled") {
+        const campaigns = extractPageItems<BackendCampaignRecord>(campaignsRes.value)
+        const products =
+          productsRes.status === "fulfilled"
+            ? extractPageItems<BackendProductRecord>(productsRes.value)
+            : []
+        const productById = new Map(products.map((product) => [product.id, product]))
+
+        if (campaigns.length > 0) {
+          const mapped: VideoCampaignOption[] = campaigns.map((campaign, index) => {
+            const linkedProduct = campaign.product?.id ? productById.get(campaign.product.id) ?? null : null
+            const fallbackJourney = storefrontJourneys[index % storefrontJourneys.length]
+            const image = extractFirstImageUrl(linkedProduct?.images) ?? fallbackJourney.image
+            const title = campaign.title?.trim() || linkedProduct?.title?.trim() || "Chiến dịch du lịch"
+            const shortDestination = formatDestination(linkedProduct?.destinationCode, title)
+            const description =
+              campaign.description?.trim() ||
+              linkedProduct?.description?.trim() ||
+              "Chiến dịch quảng bá trải nghiệm du lịch nổi bật của doanh nghiệp."
+
+            return {
+              id: campaign.id,
+              source: "backend",
+              title,
+              shortDestination,
+              description,
+              image,
+              feature: linkedProduct?.title?.trim() || title,
+              campaign,
+              product: linkedProduct,
+            }
+          })
+          setCampaignOptions(mapped)
+          setSelectedCampaignId((current) =>
+            mapped.some((item) => item.id === current) ? current : mapped[0].id
+          )
+        }
+      }
+    }
+
+    void loadMerchantContext()
+    return () => {
+      active = false
+    }
+  }, [])
+
   const requestedVideoCount = Number(videoCount)
   const safeVideoCount = Number.isSafeInteger(requestedVideoCount) && requestedVideoCount >= 1 ? requestedVideoCount : 1
-  const apiCostPerVideo = referenceVideoRates[videoLength] ?? referenceVideoRates["30 seconds"]
+  const selectedDuration = durationOptions.find((item) => item.value === videoLength) ?? durationOptions[4]
+  const apiCostPerVideo = selectedDuration.rate
   const serviceFeePerVideo = assistedCreation ? assistedCreationFeePerVideo : 0
   const costPerVideo = apiCostPerVideo + serviceFeePerVideo
   const estimatedCost = costPerVideo * safeVideoCount
-  const activeJourney = storefrontJourneys.find((journey) => journey.key === selectedCampaign) ?? storefrontJourneys[0]
+  const activeOption = campaignOptions.find((item) => item.id === selectedCampaignId) ?? campaignOptions[0]
 
-  const filteredVideos = useMemo(() => videos.filter((video) => {
-    const matchesSource = filter === "All videos" || video.source === filter
-    const matchesSearch = `${video.title} ${video.campaign}`.toLowerCase().includes(search.trim().toLowerCase())
-    return matchesSource && matchesSearch
-  }), [filter, search, videos])
+  const studioJsonString = useMemo(() => {
+    if (!studioDraft) return ""
+    return JSON.stringify(toVideoStudioJson(studioDraft), null, 2)
+  }, [studioDraft])
+
+  const filteredVideos = useMemo(
+    () =>
+      videos.filter((video) => {
+        const matchesSource = filter === "All videos" || video.source === filter
+        const matchesSearch = `${video.title} ${video.campaign}`.toLowerCase().includes(search.trim().toLowerCase())
+        return matchesSource && matchesSearch
+      }),
+    [filter, search, videos]
+  )
+
+  function openGenerator() {
+    setModalStep(1)
+    setCopiedState("idle")
+    setStepNotice("")
+    setShowRawJson(false)
+    setGeneratorOpen(true)
+  }
+
+  function proceedToCampaignJsonStep() {
+    const draft =
+      activeOption.source === "backend" && activeOption.campaign
+        ? buildDraftFromBackendCampaign({
+            campaign: activeOption.campaign,
+            product: activeOption.product,
+            branding: merchantBranding,
+            vouchers: merchantVouchers,
+            videoStyle,
+          })
+        : buildDraftFromSampleJourney(
+            activeOption.journey ?? storefrontJourneys[0],
+            merchantBranding,
+            videoStyle
+          )
+    setStudioDraft(draft)
+    setCopiedState("idle")
+    setStepNotice("")
+    setShowRawJson(false)
+    setModalStep(2)
+  }
+
+  function updateDraftField<K extends keyof VideoStudioFormDraft>(field: K, value: VideoStudioFormDraft[K]) {
+    setStudioDraft((current) => (current ? { ...current, [field]: value } : current))
+    setCopiedState("idle")
+  }
+
+  async function copyStudioJson(openStudioAfterCopy: boolean) {
+    if (!studioJsonString) return
+    try {
+      await navigator.clipboard.writeText(studioJsonString)
+      setCopiedState("copied")
+      if (openStudioAfterCopy) {
+        setStepNotice(
+          "Đã sao chép thông tin chiến dịch! Tại trang AI Travel Video Studio vừa mở, bạn chỉ cần bấm nút \"DÁN THÔNG TIN CHIẾN DỊCH\"."
+        )
+        window.open(googleFlowUrl, "_blank", "noopener,noreferrer")
+      } else {
+        setStepNotice("Đã sao chép thông tin chiến dịch vào bộ nhớ tạm. Bạn có thể dán trực tiếp vào AI Travel Video Studio.")
+      }
+    } catch {
+      setCopiedState("error")
+      setStepNotice("Trình duyệt chặn quyền sao chép tự động. Vui lòng mở mục \"Xem trước dữ liệu JSON\" bên dưới để sao chép thủ công.")
+      setShowRawJson(true)
+    }
+  }
 
   function addVideos(files: FileList | null) {
     if (!files?.length) return
@@ -85,113 +291,483 @@ export default function TenantVideoLibraryPage() {
   const aiCount = videos.filter((video) => video.source === "AI generated").length
   const uploadCount = videos.filter((video) => video.source === "Business upload").length
 
-  return <main className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-7">
-    <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-emerald-50/80 p-5 shadow-sm sm:p-7">
-      <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full bg-emerald-100/60 blur-3xl" />
-      <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div className="max-w-2xl">
-          <div className="mb-3 inline-flex size-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200/80"><Film className="size-5" /></div>
-          <p className="text-xs font-semibold uppercase tracking-[.16em] text-emerald-800">{viText("Campaign media workspace")}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{viText("Video library")}</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{viText("Keep company videos and AI campaign creatives together, ready to review and reuse.")}</p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button variant="outline" className="h-10 gap-2 border-emerald-200 bg-white px-4 text-emerald-900 hover:bg-emerald-50" onClick={() => setGeneratorOpen(true)}><WandSparkles className="size-4" />{viText("AI generate video")}</Button>
-          <input ref={fileInput} type="file" accept="video/*" multiple className="sr-only" onChange={(event) => { addVideos(event.target.files); event.currentTarget.value = "" }} />
-          <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={() => fileInput.current?.click()}><Upload className="size-4" />{viText("Upload videos")}</Button>
-        </div>
-      </div>
-      {message && <p role="status" className="relative mt-4 rounded-xl border border-emerald-200 bg-white/80 px-3 py-2 text-sm text-emerald-900">{message}</p>}
-    </section>
-
-    <section className="grid gap-4 sm:grid-cols-3" aria-label={viText("Video library summary")}>
-      {[{ label: "All videos", value: videos.length, icon: Video, detail: "In your media library" }, { label: "AI generated", value: aiCount, icon: Sparkles, detail: "Created for campaigns" }, { label: "Business uploads", value: uploadCount, icon: Upload, detail: "Added by your team" }].map(({ label, value, icon: Icon, detail }) => <Card key={label} className="border-slate-200/80 shadow-sm"><CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5"><div><p className="text-sm font-medium text-slate-500">{viText(label)}</p><p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{viText(detail)}</p></div><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"><Icon className="size-5" /></span></CardContent></Card>)}
-    </section>
-
-    <section className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-        <div><h2 className="text-xl font-semibold tracking-tight text-slate-900">{viText("Your videos")}</h2><p className="mt-1 text-sm text-slate-500">{viText("Browse creative assets linked to your campaigns.")}</p></div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <label className="relative block sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={viText("Search videos or campaigns")} className="h-10 bg-white pl-9" aria-label={viText("Search videos or campaigns")} /></label>
-          <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label={viText("Filter videos")}>
-            {(["All videos", "AI generated", "Business upload"] as const).map((item) => <button key={item} type="button" onClick={() => setFilter(item)} aria-pressed={filter === item} className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${filter === item ? "bg-emerald-800 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}>{item}</button>)}
+  return (
+    <main className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-7">
+      <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-emerald-50/80 p-5 shadow-sm sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full bg-emerald-100/60 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex size-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200/80">
+              <Film className="size-5" />
+            </div>
+            <p className="text-xs font-semibold uppercase tracking-[.16em] text-emerald-800">{viText("Campaign media workspace")}</p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{viText("Video library")}</h1>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{viText("Keep company videos and AI campaign creatives together, ready to review and reuse.")}</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="outline" className="h-10 gap-2 border-emerald-200 bg-white px-4 text-emerald-900 hover:bg-emerald-50" onClick={openGenerator}>
+              <WandSparkles className="size-4" />
+              {viText("AI generate video")}
+            </Button>
+            <input ref={fileInput} type="file" accept="video/*" multiple className="sr-only" onChange={(event) => { addVideos(event.target.files); event.currentTarget.value = "" }} />
+            <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={() => fileInput.current?.click()}>
+              <Upload className="size-4" />
+              {viText("Upload videos")}
+            </Button>
           </div>
         </div>
-      </div>
+        {message && <p role="status" className="relative mt-4 rounded-xl border border-emerald-200 bg-white/80 px-3 py-2 text-sm text-emerald-900">{message}</p>}
+      </section>
 
-      {filteredVideos.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filteredVideos.map((video) => <Card key={video.id} className="group overflow-hidden border-slate-200/80 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5">
-        <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
-          {video.fileUrl ? <video src={video.fileUrl} className="size-full object-cover" controls preload="metadata" aria-label={video.title} /> : <><Image src={video.image} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw" className="object-cover transition duration-500 group-hover:scale-[1.03]" /><span className="absolute inset-0 grid place-items-center bg-slate-950/10"><span className="grid size-12 place-items-center rounded-full border border-white/50 bg-white/90 text-emerald-900 shadow-lg"><Play className="ml-0.5 size-5 fill-current" /></span></span></>}
-          <span className={`absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold shadow-sm ${video.source === "AI generated" ? "bg-white/95 text-violet-800" : "bg-white/95 text-slate-700"}`}>{video.source === "AI generated" ? <Sparkles className="size-3.5" /> : <Upload className="size-3.5" />}{viText(video.source)}</span>
-          {!video.fileUrl && <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/75 px-2 py-1 text-xs font-medium text-white">{viText(video.duration)}</span>}
-        </div>
-        <CardContent className="space-y-3 p-4">
-          <div><h3 className="truncate text-base font-semibold text-slate-900" title={viText(video.title)}>{viText(video.title)}</h3><p className="mt-1 truncate text-sm text-slate-500" title={viText(video.campaign)}>{viText(video.campaign)}</p></div>
-          <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500"><span>{viText(video.updated)}</span><span className={`rounded-full px-2.5 py-1 font-medium ${video.status === "Draft preview" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>{viText(video.status ?? "Ready")}</span></div>
-        </CardContent>
-      </Card>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500"><Film className="size-5" /></span><h3 className="mt-4 font-semibold text-slate-900">{viText("No videos found")}</h3><p className="mt-1 text-sm text-slate-500">{viText("Try another search or choose a different video type.")}</p></div>}
-    </section>
-
-    <p className="text-center text-xs text-slate-400">{viText("Sample campaign videos are illustrative. Selected uploads are previewed in this browser only.")}</p>
-
-    <Dialog open={generatorOpen} onOpenChange={setGeneratorOpen}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-2xl">
-        <div className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-5 sm:p-7">
-          <DialogHeader className="pr-8">
-            <div className="mb-1 grid size-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-800"><WandSparkles className="size-5" /></div>
-            <DialogTitle className="text-xl font-semibold text-slate-900">{viText("Create a campaign video")}</DialogTitle>
-            <DialogDescription className="text-sm leading-6">{viText("Choose a campaign and set a direction. Its destination, experience details and campaign copy shape the video concept.")}</DialogDescription>
-          </DialogHeader>
-
-          <div className="mt-5 grid gap-5 md:grid-cols-[1fr_0.9fr]">
-            <div className="space-y-4">
-              <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-campaign">{viText("Campaign")}
-                <select id="video-campaign" value={selectedCampaign} onChange={(event) => setSelectedCampaign(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
-                  {storefrontJourneys.map((journey) => <option key={journey.key} value={journey.key}>{journey.title}</option>)}
-                </select>
-              </label>
-              <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-style">{viText("Creative style")}
-                <select id="video-style" value={videoStyle} onChange={(event) => setVideoStyle(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
-                  <option>{viText("Cinematic travel")}</option><option>{viText("Social media upbeat")}</option><option>{viText("Quiet and premium")}</option>
-                </select>
-              </label>
-              <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-length">{viText("Target length")}
-                <select id="video-length" value={videoLength} onChange={(event) => setVideoLength(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15">
-                  <option>{viText("5 seconds")}</option><option>{viText("10 seconds")}</option><option>{viText("15 seconds")}</option><option>{viText("30 seconds")}</option><option>{viText("60 seconds")}</option>
-                </select>
-              </label>
-              <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-count">{viText("Videos to create")}
-                <Input id="video-count" type="number" min={1} step={1} value={videoCount} onChange={(event) => setVideoCount(event.target.value)} onBlur={() => setVideoCount(String(safeVideoCount))} className="h-11 bg-white text-sm font-normal" />
-                <span className="block text-xs font-normal text-slate-500">{viText("Enter the number of video concepts to generate.")}</span>
-              </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-slate-700">
-                <input type="checkbox" checked={assistedCreation} onChange={(event) => setAssistedCreation(event.target.checked)} className="mt-0.5 size-4 accent-emerald-800" />
-                <span><span className="block font-semibold text-emerald-950">Nhờ chúng tôi tạo video</span><span className="mt-1 block text-xs leading-5 text-slate-600">Cộng phí hỗ trợ {`$${assistedCreationFeePerVideo.toFixed(2)}`} cho mỗi video.</span></span>
-              </label>
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="relative aspect-[16/9] bg-slate-100"><Image src={activeJourney.image} alt={viText(activeJourney.short)} fill sizes="(max-width: 768px) 100vw, 40vw" className="object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent"/><span className="absolute bottom-3 left-3 right-3 text-sm font-semibold text-white">{viText(activeJourney.feature)}</span></div>
-              <div className="space-y-3 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[.14em] text-emerald-800">{viText("Campaign brief")}</p>
-                <h3 className="font-semibold text-slate-900">{viText(activeJourney.title)}</h3>
-                <p className="text-sm leading-5 text-slate-600">{viText(activeJourney.description)}</p>
-                <div className="flex flex-wrap gap-2 text-xs text-slate-600"><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><MapPin className="size-3.5"/>{activeJourney.short}</span><span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1"><Clock3 className="size-3.5"/>{viText(videoLength)}</span></div>
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5">
-                  <div className="flex items-center gap-2 text-emerald-800"><CircleDollarSign className="size-4"/><span className="text-xs font-semibold uppercase tracking-wide">{viText("Reference API cost")}</span></div>
-                  <div className="mt-2 space-y-1.5 text-xs text-slate-600"><div className="flex justify-between gap-3"><span>Chi phí API tham khảo ({videoLength}) × {safeVideoCount}</span><span>${(apiCostPerVideo * safeVideoCount).toFixed(2)}</span></div>{assistedCreation && <div className="flex justify-between gap-3"><span>Phí hỗ trợ tạo video × {safeVideoCount}</span><span>${(serviceFeePerVideo * safeVideoCount).toFixed(2)}</span></div>}<div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2"><span className="font-semibold text-slate-800">Tổng chi phí tham khảo</span><strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong></div></div>
-                </div>
+      <section className="grid gap-4 sm:grid-cols-3" aria-label={viText("Video library summary")}>
+        {[
+          { label: "All videos", value: videos.length, icon: Video, detail: "In your media library" },
+          { label: "AI generated", value: aiCount, icon: Sparkles, detail: "Created for campaigns" },
+          { label: "Business uploads", value: uploadCount, icon: Upload, detail: "Added by your team" },
+        ].map(({ label, value, icon: Icon, detail }) => (
+          <Card key={label} className="border-slate-200/80 shadow-sm">
+            <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
+              <div>
+                <p className="text-sm font-medium text-slate-500">{viText(label)}</p>
+                <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{value}</p>
+                <p className="mt-1 text-xs text-slate-500">{viText(detail)}</p>
               </div>
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100">
+                <Icon className="size-5" />
+              </span>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-slate-900">{viText("Your videos")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{viText("Browse creative assets linked to your campaigns.")}</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="relative block sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={viText("Search videos or campaigns")} className="h-10 bg-white pl-9" aria-label={viText("Search videos or campaigns")} />
+            </label>
+            <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label={viText("Filter videos")}>
+              {(["All videos", "AI generated", "Business upload"] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setFilter(item)}
+                  aria-pressed={filter === item}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${filter === item ? "bg-emerald-800 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}
+                >
+                  {item}
+                </button>
+              ))}
             </div>
           </div>
-
-          <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-4 sm:flex-row sm:justify-end">
-            <Button variant="outline" className="h-10" onClick={() => setGeneratorOpen(false)}>{viText("Cancel")}</Button>
-            <a href={googleFlowUrl} target="_blank" rel="noopener noreferrer" onClick={() => setGeneratorOpen(false)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-900"><Sparkles className="size-4"/>Tạo ý tưởng video</a>
-          </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>
         </div>
-      </DialogContent>
-    </Dialog>
-  </main>
+
+        {filteredVideos.length ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredVideos.map((video) => (
+              <Card key={video.id} className="group overflow-hidden border-slate-200/80 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5">
+                <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
+                  {video.fileUrl ? (
+                    <video src={video.fileUrl} className="size-full object-cover" controls preload="metadata" aria-label={video.title} />
+                  ) : (
+                    <>
+                      <Image src={video.image} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw" className="object-cover transition duration-500 group-hover:scale-[1.03]" />
+                      <span className="absolute inset-0 grid place-items-center bg-slate-950/10">
+                        <span className="grid size-12 place-items-center rounded-full border border-white/50 bg-white/90 text-emerald-900 shadow-lg">
+                          <Play className="ml-0.5 size-5 fill-current" />
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  <span className={`absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold shadow-sm ${video.source === "AI generated" ? "bg-white/95 text-violet-800" : "bg-white/95 text-slate-700"}`}>
+                    {video.source === "AI generated" ? <Sparkles className="size-3.5" /> : <Upload className="size-3.5" />}
+                    {viText(video.source)}
+                  </span>
+                  {!video.fileUrl && <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/75 px-2 py-1 text-xs font-medium text-white">{viText(video.duration)}</span>}
+                </div>
+                <CardContent className="space-y-3 p-4">
+                  <div>
+                    <h3 className="truncate text-base font-semibold text-slate-900" title={viText(video.title)}>{viText(video.title)}</h3>
+                    <p className="mt-1 truncate text-sm text-slate-500" title={viText(video.campaign)}>{viText(video.campaign)}</p>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <span>{viText(video.updated)}</span>
+                    <span className={`rounded-full px-2.5 py-1 font-medium ${video.status === "Draft preview" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>
+                      {viText(video.status ?? "Ready")}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+              <Film className="size-5" />
+            </span>
+            <h3 className="mt-4 font-semibold text-slate-900">{viText("No videos found")}</h3>
+            <p className="mt-1 text-sm text-slate-500">{viText("Try another search or choose a different video type.")}</p>
+          </div>
+        )}
+      </section>
+
+      <p className="text-center text-xs text-slate-400">{viText("Sample campaign videos are illustrative. Selected uploads are previewed in this browser only.")}</p>
+
+      <Dialog open={generatorOpen} onOpenChange={setGeneratorOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-3xl">
+          <div className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-5 sm:p-7">
+            <DialogHeader className="pr-8">
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <div className="grid size-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-800">
+                  <WandSparkles className="size-5" />
+                </div>
+                <span className="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800">
+                  Bước {modalStep}/2
+                </span>
+              </div>
+              <DialogTitle className="text-xl font-semibold text-slate-900">
+                {modalStep === 1 ? viText("Create a campaign video") : "Chuẩn bị thông tin chiến dịch tạo video"}
+              </DialogTitle>
+              <DialogDescription className="text-sm leading-6">
+                {modalStep === 1
+                  ? viText("Choose a campaign and set a direction. Its destination, experience details and campaign copy shape the video concept.")
+                  : "Hệ thống đã tự động điền sẵn nội dung từ chiến dịch của bạn. Hãy xem lại bằng tiếng Việt (có thể chỉnh nhanh nếu muốn), sau đó bấm sao chép và dán vào AI Travel Video Studio."}
+              </DialogDescription>
+            </DialogHeader>
+
+            {modalStep === 1 ? (
+              <div key="video-step-1">
+                <div className="mt-5 grid gap-5 md:grid-cols-[1fr_0.9fr]">
+                  <div className="space-y-4">
+                    <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-campaign">
+                      <span className="flex items-center justify-between gap-2">
+                        <span>{viText("Campaign")}</span>
+                        <span className="text-[11px] font-normal text-slate-500">
+                          {activeOption.source === "backend" ? "Từ dữ liệu chiến dịch của bạn" : "Dữ liệu mẫu"}
+                        </span>
+                      </span>
+                      <select
+                        id="video-campaign"
+                        value={selectedCampaignId}
+                        onChange={(event) => setSelectedCampaignId(event.target.value)}
+                        className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                      >
+                        {campaignOptions.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-style">
+                      {viText("Creative style")}
+                      <select
+                        id="video-style"
+                        value={videoStyle}
+                        onChange={(event) => setVideoStyle(event.target.value)}
+                        className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                      >
+                        {styleOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-length">
+                      {viText("Target length")}
+                      <select
+                        id="video-length"
+                        value={videoLength}
+                        onChange={(event) => setVideoLength(event.target.value)}
+                        className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                      >
+                        {durationOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-2 text-sm font-medium text-slate-700" htmlFor="video-count">
+                      {viText("Videos to create")}
+                      <Input
+                        id="video-count"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={videoCount}
+                        onChange={(event) => setVideoCount(event.target.value)}
+                        onBlur={() => setVideoCount(String(safeVideoCount))}
+                        className="h-11 bg-white text-sm font-normal"
+                      />
+                      <span className="block text-xs font-normal text-slate-500">{viText("Enter the number of video concepts to generate.")}</span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-slate-700">
+                      <input type="checkbox" checked={assistedCreation} onChange={(event) => setAssistedCreation(event.target.checked)} className="mt-0.5 size-4 accent-emerald-800" />
+                      <span>
+                        <span className="block font-semibold text-emerald-950">Nhờ chúng tôi tạo video</span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-600">Cộng phí hỗ trợ {`$${assistedCreationFeePerVideo.toFixed(2)}`} cho mỗi video.</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div className="relative aspect-[16/9] bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={activeOption.image}
+                        alt={activeOption.shortDestination}
+                        onError={(event) => {
+                          event.currentTarget.src = storefrontJourneys[0].image
+                        }}
+                        className="size-full object-cover"
+                      />
+                      <span className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+                      <span className="absolute bottom-3 left-3 right-3 text-sm font-semibold text-white">{viText(activeOption.feature)}</span>
+                    </div>
+                    <div className="space-y-3 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-[.14em] text-emerald-800">{viText("Campaign brief")}</p>
+                      <h3 className="font-semibold text-slate-900">{viText(activeOption.title)}</h3>
+                      <p className="line-clamp-3 text-sm leading-5 text-slate-600">{viText(activeOption.description)}</p>
+                      <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1">
+                          <MapPin className="size-3.5" />
+                          {activeOption.shortDestination}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1">
+                          <Clock3 className="size-3.5" />
+                          {selectedDuration.label}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5">
+                        <div className="flex items-center gap-2 text-emerald-800">
+                          <CircleDollarSign className="size-4" />
+                          <span className="text-xs font-semibold uppercase tracking-wide">{viText("Reference API cost")}</span>
+                        </div>
+                        <div className="mt-2 space-y-1.5 text-xs text-slate-600">
+                          <div className="flex justify-between gap-3">
+                            <span>Chi phí API tham khảo ({selectedDuration.label}) × {safeVideoCount}</span>
+                            <span>${(apiCostPerVideo * safeVideoCount).toFixed(2)}</span>
+                          </div>
+                          {assistedCreation && (
+                            <div className="flex justify-between gap-3">
+                              <span>Phí hỗ trợ tạo video × {safeVideoCount}</span>
+                              <span>${(serviceFeePerVideo * safeVideoCount).toFixed(2)}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2">
+                            <span className="font-semibold text-slate-800">Tổng chi phí tham khảo</span>
+                            <strong className="text-xl font-semibold text-slate-900">${estimatedCost.toFixed(2)}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-4 sm:flex-row sm:justify-end">
+                  <Button variant="outline" className="h-10" onClick={() => setGeneratorOpen(false)}>
+                    {viText("Cancel")}
+                  </Button>
+                  <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={proceedToCampaignJsonStep}>
+                    <Sparkles className="size-4" />
+                    <span>Tạo ý tưởng video</span>
+                  </Button>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>
+              </div>
+            ) : (
+              studioDraft && (
+                <div key="video-step-2" className="mt-5 space-y-4">
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">
+                        <span>Tên chiến dịch</span>
+                        <Input
+                          value={studioDraft.campaignName}
+                          onChange={(event) => updateDraftField("campaignName", event.target.value)}
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Điểm đến</span>
+                        <Input
+                          value={studioDraft.destination}
+                          onChange={(event) => updateDraftField("destination", event.target.value)}
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Mùa / Năm</span>
+                        <Input
+                          value={studioDraft.seasonYear}
+                          onChange={(event) => updateDraftField("seasonYear", event.target.value)}
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Thời gian tour</span>
+                        <Input
+                          value={studioDraft.tourDuration}
+                          onChange={(event) => updateDraftField("tourDuration", event.target.value)}
+                          placeholder="Ví dụ: 3 ngày 2 đêm"
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Giá tour hiển thị</span>
+                        <Input
+                          value={studioDraft.tourPrice}
+                          onChange={(event) => updateDraftField("tourPrice", event.target.value)}
+                          placeholder="Ví dụ: Chỉ từ 3.890.000 VNĐ / khách"
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">
+                        <span>Đối tượng khách hàng</span>
+                        <Input
+                          value={studioDraft.targetAudience}
+                          onChange={(event) => updateDraftField("targetAudience", event.target.value)}
+                          className="h-10 bg-white text-sm font-normal"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">
+                        <span>Thông điệp quảng cáo chính</span>
+                        <textarea
+                          rows={2}
+                          value={studioDraft.coreMessage}
+                          onChange={(event) => updateDraftField("coreMessage", event.target.value)}
+                          className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Địa điểm nổi bật (mỗi dòng 1 ý)</span>
+                        <textarea
+                          rows={3}
+                          value={studioDraft.highlightsText}
+                          onChange={(event) => updateDraftField("highlightsText", event.target.value)}
+                          className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                        <span>Hoạt động trải nghiệm (mỗi dòng 1 ý)</span>
+                        <textarea
+                          rows={3}
+                          value={studioDraft.activitiesText}
+                          onChange={(event) => updateDraftField("activitiesText", event.target.value)}
+                          className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </label>
+
+                      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3.5 sm:col-span-2">
+                        <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-rose-800">Chương trình ưu đãi</p>
+                        <div className="grid gap-3 sm:grid-cols-[120px_1fr]">
+                          <label className="block space-y-1 text-xs font-medium text-slate-700">
+                            <span>Giảm (%)</span>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={studioDraft.discountPercent}
+                              onChange={(event) => updateDraftField("discountPercent", event.target.value)}
+                              className="h-9 bg-white text-sm"
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs font-medium text-slate-700">
+                            <span>Lời kêu gọi ưu đãi</span>
+                            <Input
+                              value={studioDraft.callToAction}
+                              onChange={(event) => updateDraftField("callToAction", event.target.value)}
+                              className="h-9 bg-white text-sm"
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs font-medium text-slate-700 sm:col-span-2">
+                            <span>Điều kiện áp dụng</span>
+                            <Input
+                              value={studioDraft.terms}
+                              onChange={(event) => updateDraftField("terms", event.target.value)}
+                              className="h-9 bg-white text-sm"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setShowRawJson((current) => !current)}
+                      className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-slate-600 hover:text-slate-900"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Code2 className="size-4 text-slate-400" />
+                        <span>Xem trước dữ liệu JSON (dành cho kỹ thuật)</span>
+                      </span>
+                      {showRawJson ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                    </button>
+                    {showRawJson && (
+                      <div className="border-t border-slate-100 p-4">
+                        <pre className="max-h-60 overflow-auto rounded-lg bg-slate-950 p-3.5 text-xs leading-5 text-emerald-300">
+                          {studioJsonString}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+
+                  {stepNotice && (
+                    <div
+                      role="status"
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs leading-5 ${
+                        copiedState === "error"
+                          ? "border-amber-200 bg-amber-50 text-amber-900"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      }`}
+                    >
+                      {stepNotice}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <Button variant="outline" className="h-10 gap-2" onClick={() => setModalStep(1)}>
+                      <ArrowLeft className="size-4" />
+                      <span>Quay lại</span>
+                    </Button>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Button variant="outline" className="h-10 gap-2 border-emerald-200 text-emerald-900 hover:bg-emerald-50" onClick={() => void copyStudioJson(false)}>
+                        {copiedState === "copied" ? <Check className="size-4" /> : <Copy className="size-4" />}
+                        <span>{copiedState === "copied" ? "Đã sao chép" : "Sao chép thông tin"}</span>
+                      </Button>
+                      <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={() => void copyStudioJson(true)}>
+                        <ExternalLink className="size-4" />
+                        <span>Sao chép &amp; Mở AI Travel Video Studio</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </main>
+  )
 }

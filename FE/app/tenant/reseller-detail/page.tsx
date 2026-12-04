@@ -1,7 +1,6 @@
 import { viText } from "@/lib/ui-text"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { viText } from "@/lib/ui-text"
 import { ArrowLeft, ArrowUpRight, MousePointerClick, ShoppingBag, UserRound, Users } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { tenantTables } from "@/lib/wireframe-mocks"

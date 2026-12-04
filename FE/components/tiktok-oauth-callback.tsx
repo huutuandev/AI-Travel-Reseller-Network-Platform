@@ -1,11 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { TIKTOK_OAUTH_RETURN_KEY, type TikTokOAuthReturn } from "@/lib/tiktok-oauth"
 
 export function TikTokOAuthCallback({ code, state, error }: { code?: string; state?: string; error?: string }) {
   const started = useRef(false)
-  const [message, setMessage] = useState("Completing TikTok connection...")
 
   useEffect(() => {
     if (started.current) return
@@ -35,13 +34,14 @@ export function TikTokOAuthCallback({ code, state, error }: { code?: string; sta
 
     async function complete() {
       let outcome = "failed"
+      let failureReason = "Không nhận được thông tin xác thực từ TikTok. Hãy thử lại trong cùng trình duyệt."
       if (state && (code || error)) {
         try {
           const params = new URLSearchParams({ state })
           if (code) params.set("code", code)
           if (error) params.set("error", error)
           const response = await fetch(`/api/backend/reseller/tiktok/callback?${params}`, { cache: "no-store" })
-          const result = await response.json() as { success?: boolean; data?: { returnTo?: string } }
+          const result = await response.json() as { success?: boolean; message?: string; data?: { returnTo?: string } }
           if (response.ok && result.success) {
             outcome = "connected"
             if (result.data?.returnTo) {
@@ -52,17 +52,20 @@ export function TikTokOAuthCallback({ code, state, error }: { code?: string; sta
                 returnUrl.href = target.href
               }
             }
+          } else {
+            failureReason = result.message || "Không thể hoàn tất kết nối TikTok."
           }
         } catch {
-          setMessage("Could not complete TikTok connection. Returning to your campaign...")
+          failureReason = "Không thể liên hệ backend để hoàn tất kết nối TikTok."
         }
       }
       returnUrl.searchParams.set("tiktok", outcome)
+      if (outcome === "failed") returnUrl.searchParams.set("tiktokError", failureReason)
       window.location.replace(returnUrl.toString())
     }
 
     void complete()
   }, [code, state, error])
 
-  return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center text-slate-700"><p role="status">{message}</p></main>
+  return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center text-slate-700"><p role="status">Completing TikTok connection...</p></main>
 }

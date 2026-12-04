@@ -36,6 +36,17 @@ export function WireframeTablePage({ config, hrefPrefix }: { config: WireframeTa
   const [resellerTab, setResellerTab] = useState<"score" | "commission" | "management">("score")
 
   useEffect(() => {
+    if (config.title !== "My campaigns") return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get("tiktok") !== "failed") return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setApiError(url.searchParams.get("tiktokError") || "Kết nối TikTok không thành công. Vui lòng thử lại.")
+    url.searchParams.delete("tiktok")
+    url.searchParams.delete("tiktokError")
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
+  }, [config.title])
+
+  useEffect(() => {
     if (config.title !== "Resellers") return
     const syncResellerTab = () => {
       const tab = new URLSearchParams(window.location.search).get("tab")

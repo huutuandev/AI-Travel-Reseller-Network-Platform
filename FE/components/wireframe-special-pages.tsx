@@ -217,8 +217,10 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
     const url=new URL(window.location.href)
     const result=url.searchParams.get("tiktok")
     if(result!=="connected"&&result!=="failed")return
-    setTikTokConnectMessage(result==="connected"?"TikTok account connected successfully.":"TikTok connection did not complete. Please try again.")
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTikTokConnectMessage(result==="connected"?"TikTok account connected successfully.":url.searchParams.get("tiktokError")||"TikTok connection did not complete. Please try again.")
     url.searchParams.delete("tiktok")
+    url.searchParams.delete("tiktokError")
     window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)
   },[])
   const [tiktokSocialAccountId,setTikTokSocialAccountId]=useState("")
@@ -231,6 +233,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
   const currentCampaignApplicationId=backendApplications.find(application=>application.campaignId===resolvedCampaignId&&application.applicationStatus.toUpperCase()==="APPROVED")?.applicationId
   useEffect(()=>{
     if(!backendMode)return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTikTokVideos([])
     setTikTokVideosCursor(null)
     setTikTokVideosHasMore(false)

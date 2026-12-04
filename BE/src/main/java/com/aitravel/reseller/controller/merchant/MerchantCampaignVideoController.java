@@ -11,11 +11,13 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -37,6 +39,27 @@ public class MerchantCampaignVideoController {
     @GetMapping("/campaigns/{campaignId}/videos")
     public ApiResponse<List<CampaignVideoResponse>> list(@PathVariable UUID campaignId, @AuthenticationPrincipal CustomUserDetails user) {
         return ApiResponse.success("Campaign videos retrieved", service.merchantList(campaignId, user));
+    }
+
+    @PostMapping(value = "/campaigns/{campaignId}/videos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<CampaignVideoResponse>> upload(
+            @PathVariable UUID campaignId,
+            @RequestParam("title") String title,
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        CampaignVideoResponse video = service.uploadForCampaign(campaignId, title, file, user);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Campaign video uploaded", video));
+    }
+
+    @DeleteMapping("/campaign-videos/{videoId}")
+    public ApiResponse<Void> delete(
+            @PathVariable UUID videoId,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        service.merchantDelete(videoId, user);
+        return ApiResponse.success("Campaign video deleted");
     }
 
     @GetMapping("/campaign-videos/{videoId}/file")

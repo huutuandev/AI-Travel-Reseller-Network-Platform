@@ -14,8 +14,6 @@ spring:
     multipart:
       max-file-size: 200MB
       max-request-size: 205MB
-      max-file-size: 100MB
-      max-request-size: 102MB
       file-size-threshold: 0B
 
   # Cấu hình Hibernate/JPA cho PostgreSQL

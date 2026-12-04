@@ -19,6 +19,18 @@ type SupportRequest = {
 }
 type RequestPage = { content?: SupportRequest[]; items?: SupportRequest[] }
 
+function splitRequestDescription(description: string) {
+  const jsonStart = description.indexOf("{")
+  if (jsonStart < 0) return { summary: description, ideaJson: null as string | null }
+
+  try {
+    const idea = JSON.parse(description.slice(jsonStart))
+    return { summary: description.slice(0, jsonStart).trim(), ideaJson: JSON.stringify(idea, null, 2) }
+  } catch {
+    return { summary: description, ideaJson: null }
+  }
+}
+
 const labels: Record<string, string> = {
   PENDING: "Đang chờ", IN_PROGRESS: "Đang xử lý", COMPLETED: "Hoàn thành", REJECTED: "Từ chối", CANCELLED: "Đã thu hồi",
 }
@@ -75,11 +87,18 @@ export function MerchantVideoSupportRequests({ refreshToken = 0 }: { refreshToke
     <CardContent className="space-y-3">
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
       {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-      {loading ? <p className="py-5 text-center text-sm text-slate-500">Đang tải yêu cầu…</p> : requests.map((request) => <article key={request.id} className="rounded-xl border border-slate-200 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{request.campaignTitle}</h3><p className="mt-1 text-xs text-slate-500">{request.productTitle} · {new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(request.createdAt))}</p></div><div className="flex items-center gap-2"><Badge className={statusClass(request.status)}>{labels[request.status] ?? request.status}</Badge>{request.status === "PENDING" && <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(request.id)}><XCircle className="size-4"/>Thu hồi</Button>}</div></div>
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{request.description}</p>
-        {request.adminNote && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600"><strong>Phản hồi admin:</strong> {request.adminNote}</p>}
-      </article>)}
+      {loading ? <p className="py-5 text-center text-sm text-slate-500">Đang tải yêu cầu…</p> : requests.map((request) => {
+        const { summary, ideaJson } = splitRequestDescription(request.description)
+        return <article key={request.id} className="rounded-xl border border-slate-200 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{request.campaignTitle}</h3><p className="mt-1 text-xs text-slate-500">{request.productTitle} · {new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(request.createdAt))}</p></div><div className="flex items-center gap-2"><Badge className={statusClass(request.status)}>{labels[request.status] ?? request.status}</Badge>{request.status === "PENDING" && <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(request.id)}><XCircle className="size-4"/>Thu hồi</Button>}</div></div>
+          {summary && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{summary}</p>}
+          {ideaJson && <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700">Xem thông tin ý tưởng video</summary>
+            <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">{ideaJson}</pre>
+          </details>}
+          {request.adminNote && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600"><strong>Phản hồi admin:</strong> {request.adminNote}</p>}
+        </article>
+      })}
       {!loading && requests.length === 0 && <p className="py-5 text-center text-sm text-slate-500">Chưa có yêu cầu tạo video nào.</p>}
     </CardContent>
   </Card>

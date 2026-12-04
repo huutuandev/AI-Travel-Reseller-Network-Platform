@@ -233,8 +233,8 @@ export default function TenantVideoLibraryPage() {
     }
   }
 
-  function proceedToCampaignJsonStep() {
-    const draft = activeOption.source === "backend" && activeOption.campaign
+  function buildCurrentStudioDraft() {
+    return activeOption.source === "backend" && activeOption.campaign
       ? buildDraftFromBackendCampaign({
           campaign: activeOption.campaign,
           product: activeOption.product,
@@ -243,6 +243,10 @@ export default function TenantVideoLibraryPage() {
           videoStyle,
         })
       : buildDraftFromSampleJourney(activeOption.journey ?? storefrontJourneys[0], merchantBranding, videoStyle)
+  }
+
+  function proceedToCampaignJsonStep() {
+    const draft = buildCurrentStudioDraft()
     setStudioDraft(draft)
     setCopiedState("idle")
     setStepNotice("")
@@ -270,17 +274,18 @@ export default function TenantVideoLibraryPage() {
     }
   }
 
-  async function sendSupportRequest() {
-    if (!activeOption.campaign?.id || !studioDraft) {
+  async function sendSupportRequest(draft: VideoStudioFormDraft | null = studioDraft) {
+    if (!activeOption.campaign?.id || !draft) {
       setSupportError("Vui lòng chọn chiến dịch của bạn để gửi yêu cầu hỗ trợ.")
       return
     }
     setSupportSubmitting(true)
     setSupportError("")
     try {
+      const requestDetails = JSON.stringify(toVideoStudioJson(draft), null, 2)
       await merchantApi.createSupportRequest({
         campaignId: activeOption.campaign.id,
-        description: `Yêu cầu hỗ trợ tạo ${safeVideoCount} video AI. Phong cách: ${videoStyle}. Thời lượng: ${videoLength}.\n${studioJsonString}`,
+        description: `Yêu cầu hỗ trợ tạo ${safeVideoCount} video AI. Phong cách: ${videoStyle}. Thời lượng: ${videoLength}.\n${requestDetails}`,
       })
       setMessage(`Đã gửi yêu cầu hỗ trợ tạo video cho campaign “${activeOption.title}”.`)
       setRequestsRefreshToken((current) => current + 1)
@@ -574,9 +579,17 @@ export default function TenantVideoLibraryPage() {
                   <Button variant="outline" className="h-10" onClick={() => setGeneratorOpen(false)}>
                     {viText("Cancel")}
                   </Button>
-                  <Button className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900" onClick={proceedToCampaignJsonStep}>
+                  <Button
+                    className="h-10 gap-2 bg-emerald-800 px-4 text-white hover:bg-emerald-900"
+                    disabled={assistedCreation && supportSubmitting}
+                    onClick={() => assistedCreation
+                      ? void sendSupportRequest(buildCurrentStudioDraft())
+                      : proceedToCampaignJsonStep()}
+                  >
                     <Sparkles className="size-4" />
-                    <span>Tạo ý tưởng video</span>
+                    <span>{assistedCreation
+                      ? supportSubmitting ? "Đang gửi yêu cầu…" : "Gửi yêu cầu hỗ trợ"
+                      : "Tạo ý tưởng video"}</span>
                   </Button>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-500">{viText("API costs are reference estimates based on the displayed duration rates. This frontend preview adds concept cards; actual billing and playable video rendering require a connected AI video service.")}</p>

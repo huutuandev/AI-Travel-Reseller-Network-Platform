@@ -11,4 +11,9 @@ import java.util.UUID;
 public interface AiContentRepository extends JpaRepository<AiContent, UUID> {
     List<AiContent> findByCampaignId(UUID campaignId);
     List<AiContent> findByGenerationStatus(String generationStatus);
+    List<AiContent> findByCampaign_IdAndContentTypeAndGenerationStatusAndStorageKeyIsNotNullOrderByCreatedAtDesc(UUID campaignId, String contentType, String generationStatus);
+    List<AiContent> findByCampaign_Product_Merchant_IdAndContentTypeAndGenerationStatusAndStorageKeyIsNotNullOrderByCreatedAtDesc(UUID merchantId, String contentType, String generationStatus);
+    List<AiContent> findByCampaign_IdAndSupportRequestIsNotNullAndContentTypeAndStorageKeyIsNotNull(UUID campaignId, String contentType);
+    List<AiContent> findBySupportRequest_IdAndStorageKeyIsNotNullOrderByCreatedAtDesc(UUID supportRequestId);
+    boolean existsBySupportRequest_IdAndStorageKeyIsNotNull(UUID supportRequestId);
 }

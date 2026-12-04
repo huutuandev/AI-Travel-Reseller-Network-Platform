@@ -1,8 +1,8 @@
 "use client"
 
+import { viText } from "@/lib/ui-text"
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { viText } from "@/lib/ui-text"
 import { ArrowUpRight, Check, Copy, Eye, Link2, Music2, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"

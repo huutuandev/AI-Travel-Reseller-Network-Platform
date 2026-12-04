@@ -164,6 +164,17 @@ public class MerchantProductService {
         );
     }
 
+    @Transactional
+    public UUID requireOwnedProduct(UUID productId, CustomUserDetails user) {
+        UUID merchantId = requireActiveMerchantId(user);
+        findOwnedProduct(merchantId, productId);
+        return merchantId;
+    }
+
+    public UUID requireActiveMerchantId(CustomUserDetails user) {
+        return requireActiveMerchant(user).getId();
+    }
+
     private Merchant requireActiveMerchant(CustomUserDetails user) {
         if (user == null) {
             throw new AccessDeniedException("Merchant account is required");

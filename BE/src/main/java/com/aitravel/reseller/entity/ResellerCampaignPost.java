@@ -27,6 +27,10 @@ public class ResellerCampaignPost {
     @JoinColumn(name = "social_account_id", nullable = false)
     private SocialAccount socialAccount;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tracking_link_id")
+    private TrackingLink trackingLink;
+
     @Column(name = "post_url", nullable = false, columnDefinition = "TEXT")
     private String postUrl;
 

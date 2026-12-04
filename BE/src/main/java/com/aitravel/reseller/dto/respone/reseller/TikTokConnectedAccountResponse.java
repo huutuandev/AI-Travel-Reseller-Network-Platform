@@ -16,4 +16,5 @@ public class TikTokConnectedAccountResponse {
     private String status;
     private Instant tokenExpiresAt;
     private String[] scopes;
+    private String returnTo;
 }

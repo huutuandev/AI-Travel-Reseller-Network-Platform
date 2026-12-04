@@ -4,6 +4,7 @@ export async function proxyBackend(path: string, init: RequestInit = {}): Promis
   try {
     const upstream = await fetch(BACKEND_API_URL + path, { ...init, cache: "no-store" })
     const headers = new Headers()
+    headers.set("Cache-Control", upstream.headers.get("cache-control") ?? "no-store")
     const contentType = upstream.headers.get("content-type")
     if (contentType) headers.set("content-type", contentType)
     return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers })

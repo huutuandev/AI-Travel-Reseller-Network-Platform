@@ -1,6 +1,6 @@
 import {
   Activity, BadgeDollarSign, BarChart3, Bot, CalendarDays, Compass,
-  FileCheck2, FileText, HandCoins, LayoutDashboard, Link2, Package,
+  FileCheck2, FileText, HandCoins, LayoutDashboard, Link2, Package, LifeBuoy,
   Palette, Settings2, ShoppingBag, Store, Ticket, Users, Video, Wallet,
 } from "lucide-react"
 import type { UserRole } from "@/lib/mock-auth"
@@ -10,6 +10,7 @@ export const roleNavigation: Record<UserRole, { label: string; icon: typeof Layo
     { label: "Tổng quan nền tảng", icon: LayoutDashboard, href: "/platform-admin/dashboard" },
     { label: "Quản lý doanh nghiệp", icon: Users, href: "/platform-admin/tenants" },
     { label: "Cấu hình hệ thống", icon: Settings2, href: "/platform-admin/system-config" },
+    { label: "Yêu cầu hỗ trợ", icon: LifeBuoy, href: "/platform-admin/support-requests" },
   ],
   tenant: [
     { label: "Tổng quan", icon: LayoutDashboard, href: "/dashboard" },

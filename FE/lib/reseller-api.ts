@@ -42,6 +42,10 @@ export type BackendTikTokVideo = {
   shareCount: number | null
 }
 export type BackendTikTokVideos = { socialAccountId: string; videos: BackendTikTokVideo[]; cursor: number | null; hasMore: boolean }
+export type BackendSavedTikTokVideo = Pick<BackendTikTokVideo, "id" | "title" | "shareUrl" | "viewCount" | "likeCount" | "commentCount" | "shareCount"> & {
+  campaignApplicationId: string
+  socialAccountId: string
+}
 export type BackendSocialVideo = {
   id: string
   platform: string

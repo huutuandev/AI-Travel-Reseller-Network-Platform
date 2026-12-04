@@ -1,0 +1,82 @@
+postgres
+rabbitmq
+redis
+backend
+frontend
+NAME              IMAGE                                          COMMAND                  SERVICE    CREATED          STATUS          PORTS
+ai-travel-be      ai-travel-reseller-network-platform-backend    "java -jar app.jar"      backend    10 minutes ago   Up 10 minutes   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+ai-travel-fe      ai-travel-reseller-network-platform-frontend   "docker-entrypoint.s…"   frontend   10 minutes ago   Up 10 minutes   0.0.0.0:3001->3000/tcp, [::]:3001->3000/tcp
+postgres_db       postgres:15-alpine                             "docker-entrypoint.s…"   postgres   7 days ago       Up 40 minutes   0.0.0.0:5434->5432/tcp, [::]:5434->5432/tcp
+rabbitmq_broker   rabbitmq:3-management-alpine                   "docker-entrypoint.s…"   rabbitmq   7 days ago       Up 40 minutes   0.0.0.0:5672->5672/tcp, [::]:5672->5672/tcp, 0.0.0.0:15672->15672/tcp, [::]:15672->15672/tcp
+redis_cache       redis:7-alpine                                 "docker-entrypoint.s…"   redis      7 days ago       Up 40 minutes   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp
+BACKEND_API_URL=http://backend:8080
+DB_URL=jdbc:postgresql://postgres_db:5432/mydatabase
+CLOUDINARY_CLOUD_NAME CONFIGURED
+CLOUDINARY_API_KEY CONFIGURED
+CLOUDINARY_API_SECRET CONFIGURED
+VIDEO_MAX_BYTES CONFIGURED
+7d3a4276871934704e4940868caef1813a5e2d685fff1e46718acb565fefe11c  /app/components/merchant-api-page.tsx
+7D3A4276871934704E4940868CAEF1813A5E2D685FFF1E46718ACB565FEFE11C
+Contexts: frontend ./FE/Dockerfile; backend ./BE/Dockerfile
+{
+    "name":  "/ai-travel-fe",
+    "image":  "sha256:834702e96d52b1f681394a2b1f4bc2094a96a9ad74cef2701e75104596496394",
+    "created":  "2026-12-03T16:48:46.876762115Z",
+    "project":  "ai-travel-reseller-network-platform",
+    "mounts":  [
+                   {
+                       "Type":  "bind",
+                       "Source":  "D:\\126\\HKDN\\AI-Travel-Reseller-Network-Platform\\FE",
+                       "Destination":  "/app"
+                   },
+                   {
+                       "Type":  "volume",
+                       "Source":  "/var/lib/docker/volumes/5f66de6506fc62cbc22c24006f39a0b3ba64f6e812bad5ff198ba53959ff1b4a/_data",
+                       "Destination":  "/app/.next"
+                   },
+                   {
+                       "Type":  "volume",
+                       "Source":  "/var/lib/docker/volumes/f5dd65a7e92788cb6b7ca0c3ad7dd0cbe47123c193eedfe19971f94446bf9be2/_data",
+                       "Destination":  "/app/node_modules"
+                   }
+               ]
+}
+{
+    "name":  "/ai-travel-be",
+    "image":  "sha256:4edf51b72e92130aa8d21065f60a58b827f95f3535603f3870e77fafe5925aee",
+    "created":  "2026-12-03T16:48:45.798124488Z",
+    "project":  "ai-travel-reseller-network-platform",
+    "mounts":  [
+
+               ]
+}
+Port 3000 login HTTP 000
+Port 3001 login HTTP 200
+Port 3015 login HTTP 000
+=== After --no-cache rebuild and force recreate ===
+NAME              IMAGE                                          COMMAND                  SERVICE    CREATED          STATUS          PORTS
+ai-travel-be      ai-travel-reseller-network-platform-backend    "java -jar app.jar"      backend    24 seconds ago   Up 18 seconds   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+ai-travel-fe      ai-travel-reseller-network-platform-frontend   "docker-entrypoint.s…"   frontend   22 seconds ago   Up 18 seconds   0.0.0.0:3001->3000/tcp, [::]:3001->3000/tcp
+postgres_db       postgres:15-alpine                             "docker-entrypoint.s…"   postgres   7 days ago       Up 44 minutes   0.0.0.0:5434->5432/tcp, [::]:5434->5432/tcp
+rabbitmq_broker   rabbitmq:3-management-alpine                   "docker-entrypoint.s…"   rabbitmq   7 days ago       Up 44 minutes   0.0.0.0:5672->5672/tcp, [::]:5672->5672/tcp, 0.0.0.0:15672->15672/tcp, [::]:15672->15672/tcp
+redis_cache       redis:7-alpine                                 "docker-entrypoint.s…"   redis      7 days ago       Up 44 minutes   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp
+ai-travel-fe sha256:11bc0d4582f66eb329e060e1d4f30d07aa13470e0c6706fa8eaca49c2efc6884 2026-12-03T17:03:06.839222572Z
+ai-travel-be sha256:d7f30c7cb96c6fc8c422c31079c42bc71219545e578ad6732c3f39fe10f1653b 2026-12-03T17:03:04.979665163Z
+7d3a4276871934704e4940868caef1813a5e2d685fff1e46718acb565fefe11c  /app/components/merchant-api-page.tsx
+ai-travel-fe  | ✓ Ready in 1280ms
+ai-travel-be  | 2026-12-03T17:03:21.769Z  INFO 1 --- [           main] o.f.core.internal.command.DbValidate     : Successfully validated 24 migrations (execution time 00:00.278s)
+Production image: productId set/delete and replaceState found in chunks/3n2wqa_2zrh4c.js.
+Build command: docker compose build --no-cache backend frontend
+Deploy command: docker compose up -d --no-deps --force-recreate backend frontend
+/run/postgresql:5432 - accepting connections
+PONG
+Ping succeeded
+ai-travel-fe  | ✓ Ready in 1280ms
+ai-travel-be  | 2026-12-03T17:03:21.769Z  INFO 1 --- [           main] o.f.core.internal.command.DbValidate     : Successfully validated 24 migrations (execution time 00:00.278s)
+ai-travel-be  | 2026-12-03T17:03:35.152Z  INFO 1 --- [           main] c.a.r.ResellerPlatformApplication        : Started ResellerPlatformApplication in 23.603 seconds (process running for 25.2)
+NAME              IMAGE                                          COMMAND                  SERVICE    CREATED          STATUS          PORTS
+ai-travel-be      ai-travel-reseller-network-platform-backend    "java -jar app.jar"      backend    52 seconds ago   Up 47 seconds   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+ai-travel-fe      ai-travel-reseller-network-platform-frontend   "docker-entrypoint.s…"   frontend   50 seconds ago   Up 46 seconds   0.0.0.0:3001->3000/tcp, [::]:3001->3000/tcp
+postgres_db       postgres:15-alpine                             "docker-entrypoint.s…"   postgres   7 days ago       Up 45 minutes   0.0.0.0:5434->5432/tcp, [::]:5434->5432/tcp
+rabbitmq_broker   rabbitmq:3-management-alpine                   "docker-entrypoint.s…"   rabbitmq   7 days ago       Up 45 minutes   0.0.0.0:5672->5672/tcp, [::]:5672->5672/tcp, 0.0.0.0:15672->15672/tcp, [::]:15672->15672/tcp
+redis_cache       redis:7-alpine                                 "docker-entrypoint.s…"   redis      7 days ago       Up 45 minutes   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp

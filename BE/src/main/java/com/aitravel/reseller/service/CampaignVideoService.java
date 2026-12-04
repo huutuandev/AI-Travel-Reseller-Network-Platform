@@ -38,6 +38,14 @@ public class CampaignVideoService {
         return save(support.getCampaign(), support, title, file);
     }
 
+    @Transactional
+    public CampaignVideoResponse uploadForCampaign(UUID campaignId, String title, MultipartFile file, CustomUserDetails user) {
+        Merchant merchant = requireMerchant(user);
+        Campaign campaign = campaignRepository.findByIdAndProduct_Merchant_Id(campaignId, merchant.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        return save(campaign, null, title, file);
+    }
+
     @Transactional(readOnly = true)
     public List<CampaignVideoResponse> adminList(UUID requestId) {
         if (!supportRepository.existsById(requestId)) throw new ResourceNotFoundException("Support request not found");
@@ -47,6 +55,18 @@ public class CampaignVideoService {
     @Transactional
     public void delete(UUID id) {
         AiContent video = findVideo(id);
+        contentRepository.delete(video);
+        storage.delete(video.getStorageKey());
+    }
+
+    @Transactional
+    public void merchantDelete(UUID id, CustomUserDetails user) {
+        Merchant merchant = requireMerchant(user);
+        AiContent video = findVideo(id);
+        if (video.getCampaign() == null
+                || !video.getCampaign().getProduct().getMerchant().getId().equals(merchant.getId())) {
+            throw new ResourceNotFoundException("Video not found");
+        }
         contentRepository.delete(video);
         storage.delete(video.getStorageKey());
     }
@@ -83,7 +103,7 @@ public class CampaignVideoService {
         if (originalName.length() > 255) originalName = originalName.substring(originalName.length() - 255);
         CampaignVideoStorageService.StoredVideo stored = storage.store(file);
         try {
-            List<AiContent> previousSupportVideos = contentRepository
+            List<AiContent> previousSupportVideos = support == null ? List.of() : contentRepository
                     .findByCampaign_IdAndSupportRequestIsNotNullAndContentTypeAndStorageKeyIsNotNull(campaign.getId(), "VIDEO");
             AiContent content = new AiContent();
             content.setCampaign(campaign);

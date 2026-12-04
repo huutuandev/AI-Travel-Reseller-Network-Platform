@@ -13,7 +13,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
 
   const incomingUrl = new URL(request.url)
   const headers = new Headers()
-  const videoUpload = /^api\/v1\/merchant\/products\/[\da-f-]+\/videos(?:\/[\da-f-]+)?$/i.test(apiPath)
+  const videoUpload = /^api\/v1\/merchant\/(?:products\/[\da-f-]+\/videos(?:\/[\da-f-]+)?|campaigns\/[\da-f-]+\/videos)$/i.test(apiPath)
     && (request.method === "POST" || request.method === "PUT")
   for (const name of ["accept", "authorization", "content-type", "idempotency-key"]) {
     const value = request.headers.get(name)

@@ -165,6 +165,11 @@ export const merchantApi = {
   setProductAvailability: (id: string, availabilityStatus: string) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}/availability`, body("PATCH", { availabilityStatus })),
   campaigns: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/campaigns${qs(p)}`),
   campaignVideos: (campaignId: string) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(campaignId)}/videos`),
+  uploadCampaignVideo: (campaignId: string, title: string, file: File) => {
+    const data = new FormData(); data.append("title", title); data.append("file", file)
+    return authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(campaignId)}/videos`, { method: "POST", body: data })
+  },
+  deleteCampaignVideo: (videoId: string) => authenticatedRequest<unknown>(`/campaign-videos/${encodeURIComponent(videoId)}`, { method: "DELETE" }),
   campaignVideoLibrary: () => authenticatedRequest<unknown>("/campaign-videos"),
   campaignVideoFile: (videoId: string) => authenticatedFile(`/campaign-videos/${encodeURIComponent(videoId)}/file`),
   supportRequests: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/support-requests${qs(p)}`),

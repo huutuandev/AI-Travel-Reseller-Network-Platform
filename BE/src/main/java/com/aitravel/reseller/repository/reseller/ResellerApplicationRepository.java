@@ -75,7 +75,11 @@ public class ResellerApplicationRepository {
                     CURRENT_TIMESTAMP
                 FROM travel_v2.campaigns c
                 WHERE c.id = :campaignId
-                ON CONFLICT (campaign_id, reseller_id) DO NOTHING
+                ON CONFLICT (campaign_id, reseller_id) DO UPDATE
+                    SET status = 'PENDING',
+                        applied_at = CURRENT_TIMESTAMP,
+                        reviewed_at = NULL
+                    WHERE travel_v2.campaign_applications.status = 'WITHDRAWN'
                 RETURNING id, campaign_id, status, applied_at
                 """;
 
@@ -114,6 +118,7 @@ public class ResellerApplicationRepository {
                 JOIN travel_v2.campaigns c
                     ON c.id = a.campaign_id
                 WHERE a.reseller_id = :resellerId
+                  AND a.status <> 'WITHDRAWN'
                 ORDER BY a.applied_at DESC
                 """;
 
@@ -132,5 +137,39 @@ public class ResellerApplicationRepository {
                         rs.getTimestamp("applied_at") == null
                                 ? null
                                 : rs.getTimestamp("applied_at").toInstant()));
+    }
+
+    public Optional<String> findStatusForReseller(UUID applicationId, UUID resellerId) {
+        String sql = """
+                SELECT status
+                FROM travel_v2.campaign_applications
+                WHERE id = :applicationId
+                  AND reseller_id = :resellerId
+                """;
+        List<String> rows = jdbc.query(
+                sql,
+                Map.of("applicationId", applicationId, "resellerId", resellerId),
+                (rs, rowNum) -> rs.getString("status"));
+        return rows.stream().findFirst();
+    }
+
+    public Optional<ApplicationResponse> withdrawPending(UUID applicationId, UUID resellerId) {
+        String sql = """
+                UPDATE travel_v2.campaign_applications
+                SET status = 'WITHDRAWN'
+                WHERE id = :applicationId
+                  AND reseller_id = :resellerId
+                  AND status = 'PENDING'
+                RETURNING id, campaign_id, status, applied_at
+                """;
+        List<ApplicationResponse> rows = jdbc.query(
+                sql,
+                Map.of("applicationId", applicationId, "resellerId", resellerId),
+                (rs, rowNum) -> new ApplicationResponse(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("campaign_id", UUID.class),
+                        rs.getString("status"),
+                        rs.getTimestamp("applied_at").toInstant()));
+        return rows.stream().findFirst();
     }
 }

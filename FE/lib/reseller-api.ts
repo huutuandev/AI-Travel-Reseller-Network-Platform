@@ -11,6 +11,8 @@ export type BackendCampaign = {
   commissionCurrency: string | null
   startDate: string | null
   endDate: string | null
+  destinationCode?: string | null
+  productImages?: string[]
 }
 export type ResellerCampaign = BackendCampaign
 export type BackendApplication = {
@@ -67,7 +69,7 @@ export class ResellerApiError extends Error {
   }
 }
 
-async function requestResellerApi<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
+async function requestResellerApi<T>(path: string, options: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {}): Promise<T> {
   let accessToken = getBackendAccessToken()
   if (!accessToken) throw new ResellerApiError("Sign in with a real reseller account to load this data.", 401)
   const method = options.method ?? "GET"

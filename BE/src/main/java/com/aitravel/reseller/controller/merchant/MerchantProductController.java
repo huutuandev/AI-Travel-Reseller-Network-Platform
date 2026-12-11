@@ -4,15 +4,18 @@ import com.aitravel.reseller.dto.request.merchant.ProductDtos;
 import com.aitravel.reseller.dto.respone.ApiResponse;
 import com.aitravel.reseller.security.user.CustomUserDetails;
 import com.aitravel.reseller.service.merchant.MerchantProductService;
+import com.aitravel.reseller.service.merchant.ProductImageStorageService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
 
@@ -26,6 +29,19 @@ import io.swagger.v3.oas.annotations.Operation;
 @SecurityRequirement(name = "BearerAuth")
 public class MerchantProductController {
     private final MerchantProductService service;
+    private final ProductImageStorageService imageStorageService;
+
+    @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload a product image (JPG, PNG, WebP, max 5MB)")
+    public ResponseEntity<ApiResponse<ProductImageStorageService.UploadedImage>> uploadImage(
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        service.requireActiveMerchantId(user);
+        var uploaded = imageStorageService.store(file);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Product image uploaded", uploaded));
+    }
 
     @GetMapping
     @Operation(summary = "List products belonging to the current merchant")

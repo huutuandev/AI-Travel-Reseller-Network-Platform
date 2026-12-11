@@ -5,13 +5,13 @@ import { ProductMarketingVideo } from "@/components/product-marketing-video"
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
-import { merchantApi } from "@/lib/merchant/api"
+import { merchantApi, resolveProductImageUrl } from "@/lib/merchant/api"
 import { MerchantCampaignVideos } from "@/components/merchant-campaign-videos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive, Copy, Check, Trophy, Heart, Share2, MessageCircle, Coins } from "lucide-react"
+import { LoaderCircle, Plus, RefreshCw, Search, Download, Eye, Pencil, Archive, Copy, Check, Trophy, Heart, Share2, MessageCircle, Coins, ImagePlus, Link2, X } from "lucide-react"
 
 export type MerchantResource = "products" | "campaigns" | "resellers" | "tracking-attribution" | "commissions" | "conversion-review" | "bookings" | "payouts" | "vouchers" | "knowledge-documents" | "campaign-reports" | "reseller-reports"
 type Resource = MerchantResource
@@ -36,13 +36,58 @@ const demoEngagement = [
   { name: "Coastline Journeys", likes: 118, shares: 42, comments: 19 },
   { name: "Sam Rivera", likes: 90, shares: 30, comments: 22 },
 ].map((row) => ({ ...row, points: row.likes + row.shares * 2 + row.comments * 3 }))
+const PRODUCT_CATEGORY_OPTIONS = [
+  { value: "TOURS", label: "Tour du lịch" },
+  { value: "TICKETS", label: "Vé tham quan & Vui chơi" },
+  { value: "HOTELS", label: "Khách sạn & Resort" },
+  { value: "COMBO", label: "Combo du lịch trọn gói" },
+  { value: "EXPERIENCES", label: "Trải nghiệm & Địa điểm du lịch" },
+  { value: "RESTAURANTS", label: "Nhà hàng & Ẩm thực" },
+] as const
+
+const PRODUCT_DESTINATION_OPTIONS = [
+  { value: "DA_NANG", label: "Đà Nẵng" },
+  { value: "HOI_AN", label: "Hội An (Quảng Nam)" },
+  { value: "HUE", label: "Huế" },
+  { value: "HA_LONG", label: "Vịnh Hạ Long (Quảng Ninh)" },
+  { value: "PHU_QUOC", label: "Phú Quốc (Kiên Giang)" },
+  { value: "NHA_TRANG", label: "Nha Trang (Khánh Hòa)" },
+  { value: "DA_LAT", label: "Đà Lạt (Lâm Đồng)" },
+  { value: "SAPA", label: "Sa Pa (Lào Cai)" },
+  { value: "HA_NOI", label: "Hà Nội" },
+  { value: "HO_CHI_MINH", label: "TP. Hồ Chí Minh" },
+  { value: "QUY_NHON", label: "Quy Nhơn (Bình Định)" },
+  { value: "NINH_BINH", label: "Ninh Bình" },
+] as const
+
+const productCategoryLabelMap: Record<string, string> = Object.fromEntries(
+  PRODUCT_CATEGORY_OPTIONS.map((item) => [item.value, item.label])
+)
+
+const productDestinationLabelMap: Record<string, string> = Object.fromEntries(
+  PRODUCT_DESTINATION_OPTIONS.map((item) => [item.value, item.label])
+)
+
+function normalizeImageUrls(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const urls: string[] = []
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) urls.push(item.trim())
+    else if (item && typeof item === "object" && "url" in item) {
+      const value = String((item as { url?: unknown }).url ?? "").trim()
+      if (value) urls.push(value)
+    }
+  }
+  return urls
+}
+
 const text = (value: any) => value == null || value === "" ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value)
 const titleCase = (value: string) => value.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())
 const labelOf = (key: string) => ({
   id:"\u004d\u00e3", title:"\u0054\u00ea\u006e", name:"\u0054\u00ea\u006e", code:"\u004d\u00e3", status:"\u0054\u0072\u1ea1\u006e\u0067 \u0074\u0068\u00e1\u0069",
   availabilityStatus:"\u0054\u00ec\u006e\u0068 \u0074\u0072\u1ea1\u006e\u0067", campaignId:"\u004d\u00e3 \u0063\u0068\u0069\u1ebf\u006e \u0064\u1ecb\u0063\u0068",
   campaignTitle:"\u0043\u0068\u0069\u1ebf\u006e \u0064\u1ecb\u0063\u0068", campaignStatus:"\u0054\u0072\u1ea1\u006e\u0067 \u0074\u0068\u00e1\u0069 \u0063\u0068\u0069\u1ebf\u006e \u0064\u1ecb\u0063\u0068",
-  productTitle:"\u0053\u1ea3\u006e \u0070\u0068\u1ea9\u006d", productId:"\u004d\u00e3 \u0073\u1ea3\u006e \u0070\u0068\u1ea9\u006d",
+  productTitle:"\u0053\u1ea3\u006e \u0070\u0068\u1ea9\u006d", productId:"\u0053\u1ea3\u006e \u0070\u0068\u1ea9\u006d",
   resellerId:"\u004d\u00e3 \u0063\u1ed9\u006e\u0067 \u0074\u00e1\u0063 \u0076\u0069\u00ea\u006e", resellerName:"\u0043\u1ed9\u006e\u0067 \u0074\u00e1\u0063 \u0076\u0069\u00ea\u006e",
   fullName:"\u0048\u1ecd \u0076\u00e0 \u0074\u00ea\u006e", email:"\u0045\u006d\u0061\u0069\u006c", phone:"\u0053\u1ed1 \u0111\u0069\u1ec7\u006e \u0074\u0068\u006f\u1ea1\u0069",
   bookingId:"\u004d\u00e3 \u0111\u1eb7\u0074 \u0063\u0068\u1ed7", customerName:"\u004b\u0068\u00e1\u0063\u0068 \u0068\u00e0\u006e\u0067",
@@ -61,7 +106,7 @@ const labelOf = (key: string) => ({
   conversionApproved:"\u0043\u0068\u0075\u0079\u1ec3\u006e \u0111\u1ed5\u0069 \u0111\u00e3 \u0064\u0075\u0079\u1ec7\u0074", commissionPendingAmount:"\u0048\u006f\u0061 \u0068\u1ed3\u006e\u0067 \u0111\u0061\u006e\u0067 \u0063\u0068\u1edd",
   commissionPayableAmount:"\u0048\u006f\u0061 \u0068\u1ed3\u006e\u0067 \u0063\u00f3 \u0074\u0068\u1ec3 \u0063\u0068\u0069", commissionPaidAmount:"\u0048\u006f\u0061 \u0068\u1ed3\u006e\u0067 \u0111\u00e3 \u0063\u0068\u0069",
   approvedConversions:"\u0043\u0068\u0075\u0079\u1ec3\u006e \u0111\u1ed5\u0069 \u0111\u00e3 \u0064\u0075\u0079\u1ec7\u0074", activeResellers:"\u0043\u1ed9\u006e\u0067 \u0074\u00e1\u0063 \u0076\u0069\u00ea\u006e \u0111\u0061\u006e\u0067 \u0068\u006f\u1ea1\u0074 \u0111\u1ed9\u006e\u0067"
-  ,categoryCode:"Danh mục", destinationCode:"Mã điểm đến", officialCheckoutUrl:"Đường dẫn thanh toán", termsText:"Điều khoản chiến dịch", cookieWindowDays:"Thời hạn ghi nhận (ngày)",
+  ,categoryCode:"Danh mục", destinationCode:"Điểm đến", description:"Mô tả", price:"Giá gốc", salePrice:"Giá khuyến mãi", officialCheckoutUrl:"Đường dẫn thanh toán", termsText:"Điều khoản chiến dịch", cookieWindowDays:"Thời hạn ghi nhận (ngày)",
   fileUploaded:"Đã tải tệp", originalFileName:"Tên tệp", resellerProfileStatus:"Trạng thái cộng tác viên", trackingCode:"Mã theo dõi", paymentReference:"Mã giao dịch", itemCount:"Số khoản hoa hồng", campaignApplicationId:"Mã đăng ký chiến dịch"
 } as Record<string,string>)[key] ?? titleCase(key)
 const apiStatusLabel: Record<string,string> = {
@@ -78,6 +123,12 @@ const merchantDateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
 })
 const displayCell = (key: string, value: any, row?: AnyRow) => {
+  if (key === "categoryCode" && value != null && value !== "") {
+    return productCategoryLabelMap[String(value)] ?? String(value)
+  }
+  if (key === "destinationCode" && value != null && value !== "") {
+    return productDestinationLabelMap[String(value)] ?? String(value)
+  }
   if (key === "commissionRate" && value != null && value !== "" && row) {
     const amount = Number(value)
     if (Number.isFinite(amount)) {
@@ -132,7 +183,8 @@ function fieldsFor(slug: Resource) {
   return []
 }
 function initialValue(field: string) {
-  if (["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)) return ""
+  if (field === "cookieWindowDays") return "30"
+  if (["price","salePrice","commissionRate","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)) return ""
   if (["availabilityStatus","status"].includes(field)) return "AVAILABLE"
   if (["currency","commissionCurrency"].includes(field)) return "VND"
   if (field === "commissionType" || field === "discountType") return "PERCENTAGE"
@@ -168,6 +220,12 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   const [commissionLoading, setCommissionLoading] = useState(false)
   const [commissionError, setCommissionError] = useState("")
   const [showAllRanks, setShowAllRanks] = useState(false)
+  const [merchantProducts, setMerchantProducts] = useState<AnyRow[]>([])
+  const [campaignCommissionType, setCampaignCommissionType] = useState("PERCENTAGE")
+  const [productImages, setProductImages] = useState<string[]>([])
+  const [uploadingImages, setUploadingImages] = useState(false)
+  const [imageUrlInput, setImageUrlInput] = useState("")
+  const [imageError, setImageError] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true); setError("")
@@ -216,6 +274,74 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
       .finally(() => { if (!cancelled) setCommissionLoading(false) })
     return () => { cancelled = true }
   }, [slug])
+
+  useEffect(() => {
+    if (slug !== "campaigns") return
+    let cancelled = false
+    merchantApi.products({ page: 0, size: 100 })
+      .then((result: any) => {
+        if (!cancelled) setMerchantProducts(values(result).map(flattenRow))
+      })
+      .catch(() => {
+        if (!cancelled) setMerchantProducts([])
+      })
+    return () => { cancelled = true }
+  }, [slug])
+
+  useEffect(() => {
+    if (slug !== "campaigns" || !editing) return
+    setCampaignCommissionType(String(editing.commissionType || "PERCENTAGE"))
+  }, [editing, slug])
+
+  useEffect(() => {
+    if (slug !== "products" || !editing) return
+    setProductImages(normalizeImageUrls(editing.images))
+    setImageUrlInput("")
+    setImageError("")
+  }, [editing, slug])
+
+  async function handleUploadProductImages(files: FileList | null) {
+    if (!files?.length) return
+    const remaining = 20 - productImages.length
+    if (remaining <= 0) {
+      setImageError("Tối đa 20 ảnh cho mỗi sản phẩm.")
+      return
+    }
+    const picked = Array.from(files).slice(0, remaining)
+    setUploadingImages(true)
+    setImageError("")
+    try {
+      const uploadedUrls: string[] = []
+      for (const file of picked) {
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error(`Ảnh "${file.name}" vượt quá giới hạn 5MB.`)
+        }
+        const uploaded = await merchantApi.uploadProductImage(file)
+        if (uploaded?.url) uploadedUrls.push(uploaded.url)
+      }
+      setProductImages((current) => [...current, ...uploadedUrls].slice(0, 20))
+    } catch (cause) {
+      setImageError(cause instanceof Error ? cause.message : "Không thể tải ảnh lên.")
+    } finally {
+      setUploadingImages(false)
+    }
+  }
+
+  function handleAddImageUrl() {
+    const trimmed = imageUrlInput.trim()
+    if (!trimmed) return
+    if (productImages.length >= 20) {
+      setImageError("Tối đa 20 ảnh cho mỗi sản phẩm.")
+      return
+    }
+    if (!/^https?:\/\/.+/i.test(trimmed)) {
+      setImageError("Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://")
+      return
+    }
+    setProductImages((current) => (current.includes(trimmed) ? current : [...current, trimmed]))
+    setImageUrlInput("")
+    setImageError("")
+  }
 
   function openProduct(id?: string) {
     const url = new URL(window.location.href)
@@ -280,18 +406,55 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
   function buildPayload(data: FormData) {
     const raw: AnyRow = Object.fromEntries(data.entries())
     for (const key of ["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"]) raw[key] = raw[key] === "" ? null : Number(raw[key])
-    if (slug === "products") return { ...raw, images: editing?.images ?? [], salePrice: raw.salePrice ?? null }
+    if (slug === "products") return { ...raw, images: productImages, salePrice: raw.salePrice ?? null }
     if (slug === "campaigns") {
       const { commissionCurrency, ...campaign } = raw
-      return { ...campaign, ...(commissionCurrency ? { commissionCurrency } : {}), productId: raw.productId || null, startDate: raw.startDate ? new Date(String(raw.startDate)).toISOString() : null, endDate: raw.endDate ? new Date(String(raw.endDate)).toISOString() : null }
+      const isFixedAmount = String(campaign.commissionType ?? "PERCENTAGE") === "FIXED_AMOUNT"
+      return { ...campaign, ...(isFixedAmount ? { commissionCurrency: commissionCurrency || "VND" } : {}), productId: raw.productId || null, startDate: raw.startDate ? new Date(String(raw.startDate)).toISOString() : null, endDate: raw.endDate ? new Date(String(raw.endDate)).toISOString() : null }
     }
     if (slug === "vouchers") return { ...raw, startsAt: raw.startsAt ? new Date(String(raw.startsAt)).toISOString() : null, expiresAt: raw.expiresAt ? new Date(String(raw.expiresAt)).toISOString() : null, campaignApplicationId: raw.campaignApplicationId || null }
     return raw
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const payload = buildPayload(new FormData(event.currentTarget))
-    if (slug === "products") return run(() => editing ? merchantApi.updateProduct(String(getKey(editing)), payload) : merchantApi.createProduct(payload), editing ? "Đã cập nhật sản phẩm." : "Đã tạo sản phẩm.")
+    const isEdit = Boolean(editing && getKey(editing))
+    if (slug === "products") {
+      if (payload.price == null || Number.isNaN(payload.price) || payload.price < 0) {
+        setError("Giá gốc phải lớn hơn hoặc bằng 0.")
+        return
+      }
+      if (payload.salePrice != null && (Number.isNaN(payload.salePrice) || payload.salePrice < 0)) {
+        setError("Giá khuyến mãi không được là số âm.")
+        return
+      }
+      if (payload.salePrice != null && payload.salePrice > payload.price) {
+        setError("Giá khuyến mãi không được lớn hơn giá gốc.")
+        return
+      }
+      return run(() => isEdit ? merchantApi.updateProduct(String(getKey(editing!)), payload) : merchantApi.createProduct(payload), isEdit ? "Đã cập nhật sản phẩm." : "Đã tạo sản phẩm.")
+    }
     if (slug === "campaigns") {
+      if (!payload.productId) {
+        setError("Vui lòng chọn sản phẩm cho chiến dịch.")
+        return
+      }
+      if (payload.commissionRate == null || Number.isNaN(payload.commissionRate) || payload.commissionRate < 0) {
+        setError("Tỷ lệ hoa hồng không được là số âm.")
+        return
+      }
+      if (payload.commissionType === "PERCENTAGE" && payload.commissionRate > 100) {
+        setError("Tỷ lệ hoa hồng theo phần trăm phải nằm trong khoảng 0 đến 100.")
+        return
+      }
+      if (
+        payload.cookieWindowDays == null ||
+        !Number.isInteger(payload.cookieWindowDays) ||
+        payload.cookieWindowDays < 1 ||
+        payload.cookieWindowDays > 3650
+      ) {
+        setError("Thời hạn ghi nhận phải là số nguyên từ 1 đến 3650 ngày.")
+        return
+      }
       if (editing && getKey(editing)) {
         return run(() => merchantApi.updateCampaign(String(getKey(editing)), payload), "Đã cập nhật chiến dịch.")
       }
@@ -312,7 +475,7 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
       }
       return
     }
-    if (slug === "vouchers") return run(() => editing ? merchantApi.updateVoucher(String(getKey(editing)), payload) : merchantApi.createVoucher(payload), editing ? "Đã cập nhật mã ưu đãi." : "Đã tạo mã ưu đãi.")
+    if (slug === "vouchers") return run(() => isEdit ? merchantApi.updateVoucher(String(getKey(editing!)), payload) : merchantApi.createVoucher(payload), isEdit ? "Đã cập nhật mã ưu đãi." : "Đã tạo mã ưu đãi.")
     if (slug === "knowledge-documents") return run(() => merchantApi.updateKnowledgeDocument(String(getKey(editing!)), { title: payload.title, productId: payload.productId || null }), "Đã cập nhật tài liệu.")
   }
   const formFields = fieldsFor(slug)
@@ -375,8 +538,18 @@ export function MerchantApiPage({ slug }: { slug: Resource }) {
     {(slug !== "resellers" || resellerTab === "manage" || resellerTab === "applications") && <Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{slug === "resellers" && resellerTab === "applications" ? "Yêu cầu tham gia chiến dịch" : config.title}</CardTitle><CardDescription>{slug === "resellers" && resellerTab === "applications" ? "Danh sách mặc định chỉ hiển thị yêu cầu đang chờ. Duyệt yêu cầu sẽ tự tạo liên kết theo dõi cho cộng tác viên." : `${total} bản ghi từ API doanh nghiệp`}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex flex-col gap-3 md:flex-row"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><Input className="pl-9" placeholder="Tìm kiếm" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/></div><Input className="md:w-56" placeholder={slug === "resellers" && resellerTab === "applications" ? "Lọc trạng thái (mặc định: PENDING)" : "Lọc theo trạng thái"} value={status} onChange={(e) => setStatus(e.target.value)} onKeyDown={(e) => { if(e.key==="Enter") void load() }}/><Button variant="outline" onClick={() => void load()}><Search className="size-4"/>Lọc</Button></div>
       {loading ? <div className="flex justify-center p-12 text-slate-500"><LoaderCircle className="size-5 animate-spin"/></div> : rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500">{columns.map((key) => <th key={key} className="px-3 py-3 font-medium">{labelOf(key)}</th>)}<th className="px-3 py-3 font-medium">Thao tác</th></tr></thead><tbody>{rows.map((source, index) => { const row=flattenRow(source); return <tr key={`${String(getKey(row) ?? "row")}-${index}`} className="border-b last:border-0">{columns.map((key) => { const value=displayCell(key,row[key],row); return <td key={key} className="max-w-64 truncate px-3 py-3.5 text-slate-700" title={String(value)}>{key.toLowerCase().includes("status") ? <Badge variant="outline">{value}</Badge> : value}</td>})}<td className="px-3 py-3"><div className="flex flex-wrap gap-1">{actions(row)}</div></td></tr> })}</tbody></table></div> : <div className="py-12 text-center text-sm text-slate-500">{error ? "Không thể tải dữ liệu." : "Chưa có dữ liệu phù hợp."}</div>}
       <p className="text-xs text-slate-400">Đang hiển thị {rows.length} / {total} bản ghi</p></CardContent></Card>}
-    {((selected || editing) && slug !== "products") && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => {setSelected(null);setEditing(null)}}>Đóng</Button></CardHeader>{editing ? <form key={editing && getKey(editing) ? String(getKey(editing)) : "new-campaign"} onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} step="any" required={["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field)} defaultValue={inputValue(field, editing[field])} />}</label>)}</CardContent>{slug === "campaigns" && editing && getKey(editing) && <div className="px-5 pb-5"><MerchantCampaignVideos campaignId={String(getKey(editing))} editable /></div>}<div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value, selected ?? undefined)}</p></div>)}</div>{slug === "campaigns" && selected?.id && <div className="px-5 pb-5"><MerchantCampaignVideos campaignId={String(selected.id)}/></div>}</CardContent>}</Card></div>}
-    {(((selected && slug === "products" && getKey(selected) === productId) || (editing && slug === "products"))) && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => { if (slug === "products") openProduct(); setSelected(null); setEditing(null) }}>Đóng</Button></CardHeader>{editing ? <form onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} step="any" required={["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field)} defaultValue={inputValue(field, editing[field])} />}</label>)}</CardContent><div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value, selected ?? undefined)}</p></div>)}</div>{slug === "products" && selected && <ProductMarketingVideo key={String(getKey(selected))} id={String(getKey(selected))} merchant />}</CardContent>}</Card></div>}
+    {((selected || editing) && slug !== "products") && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => {setSelected(null);setEditing(null)}}>Đóng</Button></CardHeader>{editing ? <form key={editing && getKey(editing) ? String(getKey(editing)) : "new-campaign"} onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => {
+      if (slug === "campaigns" && field === "commissionCurrency" && campaignCommissionType !== "FIXED_AMOUNT") return null
+      const currentVal = inputValue(field, editing[field])
+      const isRequired = ["title","productId","price","currency","availabilityStatus","commissionType","commissionRate","cookieWindowDays","code","name","discountType","discountValue","minOrderAmount"].includes(field) || (slug === "campaigns" && field === "commissionCurrency" && campaignCommissionType === "FIXED_AMOUNT")
+      return <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{isRequired ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : slug === "campaigns" && field === "productId" ? <select name={field} required defaultValue={currentVal} className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="">-- Chọn sản phẩm --</option>{currentVal && !merchantProducts.some((p) => String(getKey(p)) === currentVal) && <option value={currentVal}>{editing.productTitle || currentVal}</option>}{merchantProducts.map((product) => { const pid = String(getKey(product)); const priceLabel = product.price != null ? ` — ${Number(product.price).toLocaleString("vi-VN")} ${product.currency ?? "VND"}` : ""; const soldOutLabel = product.availabilityStatus === "SOLD_OUT" ? " (Hết chỗ)" : ""; return <option key={pid} value={pid}>{product.title ?? pid}{priceLabel}{soldOutLabel}</option> })}</select> : slug === "campaigns" && field === "commissionType" ? <select name={field} required value={campaignCommissionType} onChange={(e) => setCampaignCommissionType(e.target.value)} className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="PERCENTAGE">Tỷ lệ (%)</option><option value="FIXED_AMOUNT">Số tiền cố định</option></select> : <Input name={field} type={["price","salePrice","commissionRate","cookieWindowDays","discountValue","maxDiscountAmount","minOrderAmount","usageLimit","perCustomerLimit"].includes(field)?"number":field.toLowerCase().includes("date")||field.endsWith("At")?"datetime-local":"text"} min={field === "cookieWindowDays" ? 1 : field === "commissionRate" ? 0 : undefined} max={field === "cookieWindowDays" ? 3650 : slug === "campaigns" && field === "commissionRate" && campaignCommissionType === "PERCENTAGE" ? 100 : undefined} step={field === "cookieWindowDays" ? 1 : slug === "campaigns" && field === "commissionRate" && campaignCommissionType === "FIXED_AMOUNT" ? 10000 : "any"} required={isRequired} defaultValue={currentVal} />}</label>
+    })}</CardContent>{slug === "campaigns" && editing && getKey(editing) && <div className="px-5 pb-5"><MerchantCampaignVideos campaignId={String(getKey(editing))} editable /></div>}<div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value, selected ?? undefined)}</p></div>)}</div>{slug === "campaigns" && selected?.id && <div className="px-5 pb-5"><MerchantCampaignVideos campaignId={String(selected.id)}/></div>}</CardContent>}</Card></div>}
+    {(((selected && slug === "products" && getKey(selected) === productId) || (editing && slug === "products"))) && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><Card role="dialog" aria-modal="true" className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto"><CardHeader className="flex flex-row items-start justify-between"><div><CardTitle>{editing ? (Object.keys(editing).length ? "Chỉnh sửa thông tin" : "Tạo mới") : "Chi tiết"}</CardTitle><CardDescription>Thông tin được tải trực tiếp từ API merchant.</CardDescription></div><Button variant="outline" onClick={() => { if (slug === "products") openProduct(); setSelected(null); setEditing(null) }}>Đóng</Button></CardHeader>{editing ? <form key={editing && getKey(editing) ? String(getKey(editing)) : "new-product"} onSubmit={(e) => void save(e)}><CardContent className="grid gap-4 sm:grid-cols-2">{formFields.map((field) => {
+      const currentVal = inputValue(field, editing[field])
+      const isPriceField = field === "price" || field === "salePrice"
+      const isRequired = ["title","price","currency","availabilityStatus"].includes(field)
+      return <label key={field} className={`space-y-1.5 text-sm ${["description","termsText"].includes(field) ? "sm:col-span-2" : ""}`}><span>{labelOf(field)}{isRequired ? " *" : ""}</span>{["description","termsText"].includes(field) ? <textarea name={field} defaultValue={editing[field] ?? ""} rows={3} className="w-full rounded-md border p-2"/> : field === "categoryCode" ? <select name={field} defaultValue={currentVal} className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="">-- Chọn danh mục --</option>{currentVal && !productCategoryLabelMap[currentVal] && <option value={currentVal}>{currentVal}</option>}{PRODUCT_CATEGORY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field === "destinationCode" ? <select name={field} defaultValue={currentVal} className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="">-- Chọn điểm đến --</option>{currentVal && !productDestinationLabelMap[currentVal] && <option value={currentVal}>{currentVal}</option>}{PRODUCT_DESTINATION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : <Input name={field} type={isPriceField ? "number" : "text"} min={isPriceField ? 0 : undefined} step={isPriceField ? 10000 : "any"} required={isRequired} defaultValue={currentVal} />}</label>
+    })}<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-2"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold text-slate-800">Hình ảnh sản phẩm <span className="font-normal text-slate-500">(không bắt buộc)</span></p><p className="mt-0.5 text-xs text-slate-500">Tải ảnh từ máy tính (JPG, PNG, WebP ≤ 5MB) hoặc dán link ảnh. Nếu bỏ trống, hệ thống tự dùng ảnh mẫu.</p></div><Badge variant="outline" className="bg-white text-xs">{productImages.length} / 20 ảnh</Badge></div><div className="flex flex-col gap-2 sm:flex-row sm:items-center"><label className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-teal-700 bg-teal-800 px-3.5 text-xs font-medium text-white transition-colors hover:bg-teal-900 ${uploadingImages || productImages.length >= 20 ? "pointer-events-none opacity-60" : ""}`}>{uploadingImages ? <LoaderCircle className="size-4 animate-spin"/> : <ImagePlus className="size-4"/>}<span>{uploadingImages ? "Đang tải ảnh..." : "Tải ảnh từ máy"}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={uploadingImages || productImages.length >= 20} onChange={(e) => { void handleUploadProductImages(e.target.files); e.target.value = "" }}/></label><div className="flex min-w-0 flex-1 items-center gap-2"><div className="relative min-w-0 flex-1"><Link2 className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400"/><Input type="url" value={imageUrlInput} onChange={(e) => { setImageUrlInput(e.target.value); setImageError("") }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddImageUrl() } }} placeholder="Hoặc dán link ảnh https://..." className="h-9 bg-white pl-8 text-xs"/></div><Button type="button" variant="outline" size="sm" className="h-9 shrink-0 px-3 text-xs" onClick={handleAddImageUrl} disabled={!imageUrlInput.trim() || productImages.length >= 20}>Thêm link</Button></div></div>{imageError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{imageError}</p>}{productImages.length > 0 ? <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-3">{productImages.map((imgUrl, idx) => <div key={`${imgUrl}-${idx}`} className="relative flex flex-col rounded-lg border border-slate-200 bg-white p-2 shadow-xs"><div className="relative flex aspect-[4/3] w-full items-center justify-center rounded-md bg-slate-100/80 p-1">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={resolveProductImageUrl(imgUrl)} alt={`Ảnh sản phẩm ${idx + 1}`} className="max-h-full max-w-full rounded object-contain"/></div><button type="button" aria-label={`Xóa ảnh ${idx + 1}`} onClick={() => setProductImages((current) => current.filter((_, i) => i !== idx))} className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-slate-900/80 text-white shadow-sm transition hover:bg-rose-600"><X className="size-3.5"/></button><p className="mt-1.5 truncate text-center text-[11px] font-medium text-slate-600">{idx === 0 ? "Ảnh 1 · Ảnh bìa" : `Ảnh ${idx + 1}`}</p></div>)}</div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white/80 px-4 py-5 text-center text-xs text-slate-500">Chưa có ảnh nào. Bấm <b>Tải ảnh từ máy</b> để thêm ảnh thực tế cho sản phẩm.</div>}</div></CardContent><div className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Hủy</Button><Button disabled={busy || uploadingImages} type="submit" className="bg-teal-800">Lưu</Button></div></form> : <CardContent><div className="grid gap-3 p-5 sm:grid-cols-2">{Object.entries(selected ?? {}).filter(([key]) => key !== "images").map(([key, value]) => <div key={key} className="min-w-0 rounded-lg border bg-white p-3"><p className="text-xs font-medium text-slate-500">{labelOf(key)}</p><p className="mt-1 break-words text-sm text-slate-800">{displayCell(key, value, selected ?? undefined)}</p></div>)}</div>{(() => { const detailImages = normalizeImageUrls(selected?.images); return detailImages.length > 0 ? <div className="px-5 pb-5"><p className="mb-2.5 text-sm font-semibold text-slate-800">Hình ảnh sản phẩm ({detailImages.length})</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{detailImages.map((imgUrl, idx) => <a key={`${imgUrl}-${idx}`} href={resolveProductImageUrl(imgUrl)} target="_blank" rel="noopener noreferrer" className="flex flex-col rounded-lg border border-slate-200 bg-white p-2 shadow-xs transition hover:border-teal-600"><div className="flex aspect-[4/3] w-full items-center justify-center rounded-md bg-slate-100/80 p-1">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={resolveProductImageUrl(imgUrl)} alt={`Ảnh sản phẩm ${idx + 1}`} className="max-h-full max-w-full rounded object-contain"/></div><span className="mt-1.5 text-center text-[11px] font-medium text-slate-500">{idx === 0 ? "Ảnh bìa" : `Ảnh ${idx + 1}`}</span></a>)}</div></div> : null })()}{slug === "products" && selected && <ProductMarketingVideo key={String(getKey(selected))} id={String(getKey(selected))} merchant />}</CardContent>}</Card></div>}
   </div>
 }
 

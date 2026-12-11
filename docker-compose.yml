@@ -31,6 +31,8 @@ services:
       - DB_URL=jdbc:postgresql://postgres_db:5432/mydatabase
       - REDIS_HOST=redis_cache
       - RABBITMQ_HOST=rabbitmq_broker
+    volumes:
+      - product_uploads:/app/uploads
     depends_on:
       - postgres
       - redis
@@ -75,3 +77,4 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  product_uploads:

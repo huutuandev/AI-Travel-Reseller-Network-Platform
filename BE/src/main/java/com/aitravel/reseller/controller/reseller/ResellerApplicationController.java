@@ -45,4 +45,13 @@ public class ResellerApplicationController {
                 "Registered campaigns retrieved successfully",
                 service.getMyApplications());
     }
+
+    @PatchMapping("/applications/{applicationId}/withdraw")
+    @Operation(summary = "Withdraw a pending campaign application")
+    public ApiResponse<ApplicationResponse> withdraw(
+            @PathVariable UUID applicationId) {
+        return ApiResponse.success(
+                "Application withdrawn successfully",
+                service.withdraw(applicationId));
+    }
 }

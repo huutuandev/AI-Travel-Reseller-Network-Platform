@@ -2,6 +2,7 @@ package com.aitravel.reseller.service.reseller;
 
 import com.aitravel.reseller.dto.respone.reseller.ApplicationResponse;
 import com.aitravel.reseller.dto.respone.reseller.RegisteredCampaignResponse;
+import com.aitravel.reseller.exception.ResourceNotFoundException;
 import com.aitravel.reseller.repository.ResellerProfileRepository;
 import com.aitravel.reseller.repository.reseller.ResellerApplicationRepository;
 import com.aitravel.reseller.security.user.CustomUserDetails;
@@ -83,5 +84,24 @@ public class ResellerApplicationService {
         UUID resellerId = currentResellerId();
 
         return repository.findAllByResellerId(resellerId);
+    }
+
+    @Transactional
+    public ApplicationResponse withdraw(UUID applicationId) {
+        if (applicationId == null) {
+            throw new IllegalArgumentException("Application ID is required");
+        }
+
+        UUID resellerId = currentResellerId();
+
+        String status = repository.findStatusForReseller(applicationId, resellerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign application not found"));
+
+        if (!"PENDING".equals(status)) {
+            throw new IllegalStateException("Chỉ có thể hủy yêu cầu đang ở trạng thái chờ duyệt.");
+        }
+
+        return repository.withdrawPending(applicationId, resellerId)
+                .orElseThrow(() -> new IllegalStateException("Không thể hủy yêu cầu tham gia chiến dịch."));
     }
 }

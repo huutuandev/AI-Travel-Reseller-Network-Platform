@@ -56,7 +56,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/**",
                                 "/api/v1/merchant/onboarding/**")
                         .permitAll()
-                        .requestMatchers("/api/v1/public/tracking-links/**")
+                        .requestMatchers("/api/v1/public/tracking-links/**", "/api/v1/public/product-images/**")
                         .permitAll()
                         .requestMatchers("/api/v1/reseller/social-accounts/tiktok/callback")
                         .permitAll()

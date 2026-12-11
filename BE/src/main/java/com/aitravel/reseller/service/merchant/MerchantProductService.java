@@ -264,8 +264,12 @@ public class MerchantProductService {
     }
 
     private void validateHttpUrl(String value, String fieldName) {
+        String trimmed = value.trim();
+        if (ProductImageStorageService.isPublicProductImagePath(trimmed)) {
+            return;
+        }
         try {
-            URI uri = URI.create(value.trim());
+            URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
             if (uri.getHost() == null
                     || scheme == null

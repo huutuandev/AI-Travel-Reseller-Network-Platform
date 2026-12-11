@@ -2,6 +2,7 @@ package com.aitravel.reseller.dto.respone.reseller;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record CampaignResponse(
@@ -13,5 +14,7 @@ public record CampaignResponse(
         BigDecimal commissionRate,
         String commissionCurrency,
         Instant startDate,
-        Instant endDate) {
+        Instant endDate,
+        String destinationCode,
+        List<String> productImages) {
 }

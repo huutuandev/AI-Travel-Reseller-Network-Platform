@@ -18,6 +18,7 @@ import { resellerCampaignCards, publishedAiAssets, tenantTables } from "@/lib/wi
 import { storefrontJourneys } from "@/lib/storefront-data"
 import { useResellerCampaignMembership } from "@/lib/reseller-campaign-membership"
 import { getBackendAccessToken } from "@/lib/backend-api"
+import { resolveProductImageUrl } from "@/lib/merchant/api"
 import { TIKTOK_OAUTH_RETURN_KEY } from "@/lib/tiktok-oauth"
 import { displayStatus, formatCommission, resellerApi, type BackendApplication, type BackendCampaign, type BackendSavedTikTokVideo, type BackendTikTokVideo, type BackendTikTokVideos } from "@/lib/reseller-api"
 import { useBackendResellerSession } from "@/lib/use-backend-reseller-session"
@@ -109,6 +110,64 @@ function TenantSettings() {
   return <><PageHeading eyebrow="Tenant workspace" title={viText("Brand settings")} description="Configure the white-label identity and partner-facing email preview."/><form onSubmit={event=>{event.preventDefault();setFeedback("Brand settings preview updated in this session only.")}} className="space-y-5"><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{viText("White label identity")}</CardTitle><CardDescription>{viText("Sample storefront branding for your reseller network.")}</CardDescription></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="business-name">{viText("Business name")}</Label><Input id="business-name" value={business} onChange={event=>setBusiness(event.target.value)}/></div><div className="space-y-2"><Label htmlFor="brand-logo">{viText("Logo preview")}</Label><Input id="brand-logo" type="file" accept="image/*"/><span className="text-xs text-slate-500">{viText("Local preview only; file is not uploaded.")}</span></div><div className="space-y-2"><Label htmlFor="primary-color">{viText("Primary color")}</Label><Input id="primary-color" type="color" value={primary} onChange={event=>setPrimary(event.target.value)} className="h-10 w-full p-1"/></div><div className="space-y-2"><Label htmlFor="secondary-color">{viText("Secondary color")}</Label><Input id="secondary-color" type="color" value={secondary} onChange={event=>setSecondary(event.target.value)} className="h-10 w-full p-1"/></div><div className="space-y-2"><Label htmlFor="subdomain-preview">{viText("Subdomain preview")}</Label><Input id="subdomain-preview" defaultValue="lantern-tide.aitravel.example"/></div><div className="space-y-2"><Label htmlFor="custom-domain">{viText("Custom domain")}</Label><Input id="custom-domain" placeholder={viText("partners.yourdomain.com")}/><span className="text-xs text-slate-500">{viText("Custom domain routing is not enabled in this preview.")}</span></div></CardContent></Card><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{viText("Partner email preview")}</CardTitle></CardHeader><CardContent><div className="rounded-xl border bg-white p-5"><div className="mb-5 h-2 w-28 rounded" style={{backgroundColor:primary}}/><h3 className="text-lg font-semibold">{viText("A new journey is ready to share")}</h3><p className="mt-2 text-sm leading-6 text-slate-600">Explore a campaign from {business} and share it with the travelers who trust your recommendations.</p><span className="mt-4 inline-flex rounded-md px-4 py-2 text-sm font-medium text-white" style={{backgroundColor:secondary}}>{viText("Explore campaign")}</span></div></CardContent></Card><div className="flex items-center gap-3"><Button type="submit" className="bg-teal-800 hover:bg-teal-900">{viText("Save changes")}</Button>{feedback&&<p role="status" className="text-sm text-emerald-800">{feedback}</p>}</div></form></>
 }
 
+const RESELLER_DESTINATION_LABELS: Record<string, string> = {
+  HA_LONG: "Ha Long Bay",
+  HALONG: "Ha Long Bay",
+  HOI_AN: "Hoi An",
+  HOIAN: "Hoi An",
+  PHU_QUOC: "Phu Quoc",
+  PHUQUOC: "Phu Quoc",
+  DA_NANG: "Đà Nẵng",
+  DANANG: "Đà Nẵng",
+  HUE: "Huế",
+  NHA_TRANG: "Nha Trang",
+  DA_LAT: "Đà Lạt",
+  SAPA: "Sa Pa",
+  HA_NOI: "Hà Nội",
+  HO_CHI_MINH: "TP. Hồ Chí Minh",
+  QUY_NHON: "Quy Nhơn",
+  NINH_BINH: "Ninh Bình",
+}
+
+function resolveCampaignDestination(destinationCode?: string | null, title?: string | null, fallback?: string): string {
+  if (destinationCode && destinationCode.trim()) {
+    const key = destinationCode.trim().toUpperCase().replace(/[\s-]+/g, "_")
+    if (RESELLER_DESTINATION_LABELS[key]) return RESELLER_DESTINATION_LABELS[key]
+    return destinationCode.trim()
+  }
+  const lower = (title ?? "").toLowerCase()
+  if (lower.includes("phú quốc") || lower.includes("phu quoc")) return "Phu Quoc"
+  if (lower.includes("hội an") || lower.includes("hoi an")) return "Hoi An"
+  if (lower.includes("hạ long") || lower.includes("ha long")) return "Ha Long Bay"
+  return fallback ?? "Vietnam"
+}
+
+function fallbackCoverForDestination(destination: string): string {
+  if (destination === "Phu Quoc") return "/images/phu-quoc-photo.jpg"
+  if (destination === "Hoi An") return "/images/hoi-an-photo.jpg"
+  return "/images/halong-bay-photo.jpg"
+}
+
+function isUsableRealImageUrl(raw: string | null | undefined): boolean {
+  const value = String(raw ?? "").trim()
+  if (!value) return false
+  if (value.startsWith("/api/v1/public/product-images/") || value.startsWith("/api/backend/")) return true
+  try {
+    const parsed = new URL(value)
+    const host = parsed.hostname.toLowerCase()
+    if (host === "example.com" || host.endsWith(".example.com") || host === "example.test" || host.endsWith(".example.test")) {
+      return false
+    }
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+  } catch {
+    return false
+  }
+}
+
+function formatDestinationBanner(destination: string): string {
+  return destination.toLowerCase() === "vietnam" ? "Vietnam" : `${destination}, Vietnam`
+}
+
 function Marketplace() {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("All categories")
@@ -143,20 +202,25 @@ function Marketplace() {
     ? backendCampaigns.map((item) => {
       const mock = resellerCampaignCards.find((campaign) => campaign.name.toLowerCase() === item.title.toLowerCase())
       const dateRange = [item.startDate, item.endDate].filter(Boolean).map((date) => new Date(date as string).toLocaleDateString()).join(" - ")
+      const resolvedDest = resolveCampaignDestination(item.destinationCode, item.title, mock?.destination)
+      const usableRealImages = (item.productImages ?? []).filter(isUsableRealImageUrl)
+      const firstRealImage = usableRealImages.length ? resolveProductImageUrl(usableRealImages[0]) : ""
+      const fallbackImage = mock?.image || fallbackCoverForDestination(resolvedDest)
       return {
         id: item.id,
         name: item.title,
         product: mock?.product ?? "Travel experience",
         category: mock?.category ?? "Travel experiences",
-        destination: mock?.destination ?? "Vietnam",
+        destination: resolvedDest,
         commission: formatCommission(item.commissionType, item.commissionRate, item.commissionCurrency),
         dates: dateRange || "Dates to be confirmed",
         status: item.status,
-        image: mock?.image ?? "/images/halong-bay-photo.jpg",
+        image: firstRealImage || fallbackImage,
+        fallbackImage,
         description: item.description ?? "Campaign details will be provided by the travel partner.",
       }
     })
-    : resellerCampaignCards.map((item) => ({ ...item, id: "", description: "" })), [backendCampaigns, backendMode])
+    : resellerCampaignCards.map((item) => ({ ...item, id: "", fallbackImage: item.image, description: "" })), [backendCampaigns, backendMode])
 
   const getParticipation = (item: (typeof campaigns)[number]) => backendMode
     ? backendApplications.find((application) => application.campaignId === item.id)
@@ -190,7 +254,7 @@ function Marketplace() {
   return <><PageHeading eyebrow="Reseller Portal" title="Campaign marketplace" description="Browse all travel campaigns and manage participation from their details."/>
     <Card className="border-slate-200/80 shadow-sm"><CardContent className="grid gap-3 pt-5 md:grid-cols-2 xl:grid-cols-5"><div className="space-y-2"><Label htmlFor="campaign-search">Search</Label><Input id="campaign-search" type="search" className={inputClass+" w-full"} placeholder="Search destinations" value={query} onChange={(event)=>setQuery(event.target.value)}/></div><Pick label="Category" value={category} setValue={setCategory} options={["All categories","Tours & cruises","Hotels","Packages","Travel experiences"]}/><Pick label="Destination" value={destination} setValue={setDestination} options={["All destinations","Ha Long Bay","Hoi An","Phu Quoc","Vietnam"]}/><Pick label="Commission" value={commission} setValue={setCommission} options={["Any commission","10%+"]}/><Pick label="Participation status" value={participationFilter} setValue={setParticipationFilter} options={["All participation","Active","Pending approval","Not joined"]}/></CardContent></Card>
     {apiLoading&&<p role="status" className="rounded-lg border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">Loading campaigns from your account...</p>}{apiError&&<p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">{apiError}</p>}{feedback&&<p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{feedback} {!backendMode&&<Link href="/reseller/my-campaigns" className="font-semibold underline">View My campaigns</Link>}</p>}
-    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{items.map((item)=>{const participation=getParticipation(item);const status=participation?displayStatus("applicationStatus" in participation?participation.applicationStatus:participation.status):"Not joined";const id=item.id;return <Card key={id||item.name} className="group overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"><div className="relative h-48 overflow-hidden bg-slate-100"><Image src={item.image} alt={`${item.destination}, Vietnam`} fill sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw" className="object-cover transition duration-500 group-hover:scale-105"/><div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#14271e]/65 via-transparent to-black/5"/><span className="absolute bottom-3 left-4 text-xs font-semibold text-white drop-shadow">{item.destination}, Vietnam</span></div><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{item.name}</CardTitle><CardDescription className="mt-1">{item.product} · {item.destination}</CardDescription></div><Badge className={status==="Pending"?"bg-amber-50 text-amber-900":status==="Active"?"bg-blue-50 text-blue-700":"bg-emerald-50 text-emerald-800"}>{status}</Badge></div></CardHeader><CardContent><div className="flex items-center justify-between text-sm"><span className="text-slate-500">Commission</span><strong>{item.commission}</strong></div><p className="mt-2 text-xs text-slate-500">Campaign dates: {item.dates}</p><Link href={`/reseller/campaign-detail?campaign=${encodeURIComponent(item.name)}${id?`&campaignId=${encodeURIComponent(id)}`:""}&from=campaign-marketplace`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-teal-800">View details <ArrowRight className="size-4"/></Link>{status==="Active"?<Link href={`/reseller/campaign-detail?campaign=${encodeURIComponent(item.name)}${id?`&campaignId=${encodeURIComponent(id)}`:""}&from=campaign-marketplace`} className="mt-3 inline-flex h-10 min-h-10 w-full items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700">Manage campaign</Link>:status==="Pending"?<Button className="mt-3 h-10 min-h-10 w-full border-amber-300 bg-amber-50 text-amber-900 opacity-100 hover:bg-amber-50" variant="outline" disabled>Pending approval</Button>:<Button className="mt-3 h-10 min-h-10 w-full bg-emerald-700 hover:bg-emerald-800" disabled={apiLoading} onClick={()=>void join(item)}>Request to join</Button>}</CardContent></Card>})}</div>
+    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{items.map((item)=>{const participation=getParticipation(item);const status=participation?displayStatus("applicationStatus" in participation?participation.applicationStatus:participation.status):"Not joined";const id=item.id;const destLabel=formatDestinationBanner(item.destination);return <Card key={id||item.name} className="group overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"><div className="relative h-48 overflow-hidden bg-slate-100">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.image} alt={destLabel} onError={(e)=>{if(e.currentTarget.src!==item.fallbackImage)e.currentTarget.src=item.fallbackImage}} className="size-full object-cover transition duration-500 group-hover:scale-105"/><div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#14271e]/65 via-transparent to-black/5"/><span className="absolute bottom-3 left-4 text-xs font-semibold text-white drop-shadow">{destLabel}</span></div><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{item.name}</CardTitle><CardDescription className="mt-1">{item.product} · {item.destination}</CardDescription></div><Badge className={status==="Pending"?"bg-amber-50 text-amber-900":status==="Active"?"bg-blue-50 text-blue-700":"bg-emerald-50 text-emerald-800"}>{status}</Badge></div></CardHeader><CardContent><div className="flex items-center justify-between text-sm"><span className="text-slate-500">Commission</span><strong>{item.commission}</strong></div><p className="mt-2 text-xs text-slate-500">Campaign dates: {item.dates}</p><Link href={`/reseller/campaign-detail?campaign=${encodeURIComponent(item.name)}${id?`&campaignId=${encodeURIComponent(id)}`:""}&from=campaign-marketplace`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-teal-800">View details <ArrowRight className="size-4"/></Link>{status==="Active"?<Link href={`/reseller/campaign-detail?campaign=${encodeURIComponent(item.name)}${id?`&campaignId=${encodeURIComponent(id)}`:""}&from=campaign-marketplace`} className="mt-3 inline-flex h-10 min-h-10 w-full items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700">Manage campaign</Link>:status==="Pending"?<Button className="mt-3 h-10 min-h-10 w-full border-amber-300 bg-amber-50 text-amber-900 opacity-100 hover:bg-amber-50" variant="outline" disabled>Pending approval</Button>:<Button className="mt-3 h-10 min-h-10 w-full bg-emerald-700 hover:bg-emerald-800" disabled={apiLoading} onClick={()=>void join(item)}>Request to join</Button>}</CardContent></Card>})}</div>
     {!apiLoading&&items.length===0&&<p className="py-8 text-center text-sm text-slate-500">No campaigns match these filters.</p>}
   </>
 }
@@ -204,6 +268,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
   const apiLoading=backendMode&&!apiLoaded
   const [apiError,setApiError]=useState("")
   const [applyFeedback,setApplyFeedback]=useState("")
+  const [withdrawing,setWithdrawing]=useState(false)
   const [activeImageIndex,setActiveImageIndex]=useState(0)
   const [galleryOffset,setGalleryOffset]=useState(0)
   const [socialEntries,setSocialEntries]=useState<Record<SocialPlatform,SocialPostEntry[]>>({
@@ -290,7 +355,8 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
     return () => { cancelled = true }
   }, [backendMode, campaignName, selectedCampaignId])
   const mockCampaign=resellerCampaignCards.find(item=>item.name===campaignName)??resellerCampaignCards[0]
-  const campaign=backendCampaign?{...mockCampaign,name:backendCampaign.title,commission:formatCommission(backendCampaign.commissionType,backendCampaign.commissionRate,backendCampaign.commissionCurrency),dates:[backendCampaign.startDate,backendCampaign.endDate].filter(Boolean).map((date)=>new Date(date as string).toLocaleDateString()).join(" - ")||"Dates to be confirmed"}:mockCampaign
+  const resolvedDetailDestination=backendCampaign?resolveCampaignDestination(backendCampaign.destinationCode,backendCampaign.title,mockCampaign.destination):mockCampaign.destination
+  const campaign=backendCampaign?{...mockCampaign,name:backendCampaign.title,destination:resolvedDetailDestination,image:fallbackCoverForDestination(resolvedDetailDestination),commission:formatCommission(backendCampaign.commissionType,backendCampaign.commissionRate,backendCampaign.commissionCurrency),dates:[backendCampaign.startDate,backendCampaign.endDate].filter(Boolean).map((date)=>new Date(date as string).toLocaleDateString()).join(" - ")||"Dates to be confirmed"}:mockCampaign
   const liveApplication=backendApplications.find((application)=>application.campaignId===resolvedCampaignId)
   const participation=backendMode?(liveApplication?{status:displayStatus(liveApplication.applicationStatus),joinedAt:new Date(liveApplication.appliedAt).toLocaleDateString()}:undefined):memberships[campaign.name]
   const detailCopy:Record<string,{subtitle:string;description:string;expectations:string}>={
@@ -303,10 +369,19 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
     "Hoi An":[{src:campaign.image,alt:"Hoi An cover photo",caption:"CAMPAIGN COVER"},{src:"/images/hoian-gallery-01.jpg",alt:"Lanterns by the Hoi An riverside",caption:"RIVERSIDE LANTERNS"},{src:"/images/hoian-gallery-02.jpg",alt:"Lantern boats on the Hoi An river",caption:"LANTERN BOATS"},{src:"/images/hoian-gallery-03.jpg",alt:"Thu Bon River at sunset",caption:"THU BON AT DUSK"},{src:"/images/hoian-gallery-04.jpg",alt:"Hoi An ancient town at night",caption:"ANCIENT TOWN"}],
     "Phu Quoc":[{src:campaign.image,alt:"Phu Quoc cover photo",caption:"CAMPAIGN COVER"},{src:"/images/phuquoc-gallery-01.jpg",alt:"Sunset over Phu Quoc sea",caption:"ISLAND SUNSET"},{src:"/images/phuquoc-gallery-02.jpg",alt:"Golden hour in Phu Quoc",caption:"GOLDEN HOUR"},{src:"/images/phuquoc-gallery-03.jpg",alt:"Waves on a Phu Quoc beach",caption:"TROPICAL SHORE"},{src:"/images/phuquoc-gallery-04.jpg",alt:"Coastal village in Phu Quoc",caption:"ISLAND LIFE"}],
   }
-  const galleryImages=photosByDestination[campaign.destination]??photosByDestination["Ha Long Bay"]
-  const visibleGalleryImages=Array.from({length:4},(_,index)=>(galleryOffset+index)%galleryImages.length)
+  const uploadedProductGallery=(backendCampaign?.productImages??[]).filter(isUsableRealImageUrl).map((rawUrl,index)=>({
+    src:resolveProductImageUrl(rawUrl),
+    alt:`${campaign.name} - Ảnh ${index+1}`,
+    caption:index===0?"ẢNH BÌA":`ẢNH ${index+1}`,
+  })).filter((photo)=>Boolean(photo.src))
+  const hasRealProductImages=uploadedProductGallery.length>0
+  const fallbackGallery=photosByDestination[campaign.destination]??photosByDestination["Ha Long Bay"]
+  const galleryImages=hasRealProductImages?uploadedProductGallery:fallbackGallery
+  const safeActiveImageIndex=activeImageIndex%galleryImages.length
+  const visibleCount=Math.min(4,galleryImages.length)
+  const visibleGalleryImages=Array.from({length:visibleCount},(_,index)=>(galleryOffset+index)%galleryImages.length)
   const description=backendCampaign?.description?{...(detailCopy[campaign.destination]??detailCopy["Ha Long Bay"]),description:backendCampaign.description,expectations:backendCampaign.description}:(detailCopy[campaign.destination]??detailCopy["Ha Long Bay"])
-  const moveGallery=(direction:number)=>{const index=(activeImageIndex+direction+galleryImages.length)%galleryImages.length;setActiveImageIndex(index);setGalleryOffset(index)}
+  const moveGallery=(direction:number)=>{const index=(safeActiveImageIndex+direction+galleryImages.length)%galleryImages.length;setActiveImageIndex(index);setGalleryOffset(index)}
   function updateSocialEntry(platform:SocialPlatform,id:string,updates:Partial<SocialPostEntry>){
     setSocialEntries(current=>({...current,[platform]:current[platform].map(entry=>entry.id===id?{...entry,...updates}:entry)}))
   }
@@ -477,14 +552,28 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
       setApplyFeedback(`Application ${displayStatus(result.status).toLowerCase()} successfully.`)
     }catch(error){setApplyFeedback(error instanceof Error?error.message:"Could not apply to this campaign.")}
   }
+  async function withdrawApplication(){
+    if(!backendMode||!liveApplication?.applicationId)return
+    setWithdrawing(true)
+    setApplyFeedback("")
+    try{
+      await resellerApi(`campaigns/applications/${encodeURIComponent(liveApplication.applicationId)}/withdraw`,{method:"PATCH"})
+      setBackendApplications((current)=>current.filter((item)=>item.applicationId!==liveApplication.applicationId))
+      setApplyFeedback("Đã hủy yêu cầu tham gia chiến dịch thành công.")
+    }catch(error){
+      setApplyFeedback(error instanceof Error?error.message:"Không thể hủy yêu cầu tham gia chiến dịch.")
+    }finally{
+      setWithdrawing(false)
+    }
+  }
   const backToMyCampaigns=returnTo==="my-campaigns"
   return <div className="space-y-5">
     <Link href={backToMyCampaigns?"/reseller/my-campaigns":"/reseller/campaign-marketplace"} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium text-teal-800 transition hover:bg-teal-50 hover:underline"><ArrowRight className="size-4 rotate-180"/>Back to {backToMyCampaigns?"My campaigns":"Campaign Marketplace"}</Link>{apiLoading&&<p role="status" className="rounded-lg border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">Loading campaign details...</p>}{apiError&&<p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">{apiError}</p>}{applyFeedback&&<p role="status" className="rounded-lg border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">{applyFeedback}</p>}
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-end justify-between gap-5 p-6 sm:p-8"><div className="max-w-3xl"><p className="text-xs font-semibold uppercase tracking-[.15em] text-teal-800">{campaign.destination} · Vietnam</p><h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{campaign.name}</h1><div className="mt-3"><Badge className={participation?.status==="Active"?"bg-emerald-50 text-emerald-800":participation?.status==="Pending"?"bg-amber-50 text-amber-900":"bg-slate-100 text-slate-700"}>{participation?.status??"Not joined"}</Badge>{participation&&<span className="ml-2 text-xs text-slate-500">{participation.status==="Active"?"Joined":"Requested"} {participation.joinedAt}</span>}</div><p className="mt-2 text-lg text-slate-600">{description.subtitle}</p><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">{description.description}</p></div><div className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-5 py-3"><span className="block text-[10px] font-semibold uppercase tracking-[.12em] text-emerald-800">{viText("Commission")}</span><strong className="mt-0.5 block text-2xl font-semibold text-emerald-950">{campaign.commission}</strong><span className="text-xs text-emerald-800/75">{viText("per eligible booking")}</span></div></div>
       <div className="grid gap-4 border-t border-slate-100 bg-[#f8faf8] p-4 sm:p-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(270px,.85fr)]">
-        <div className="relative min-h-[290px] overflow-hidden rounded-xl bg-slate-200 sm:min-h-[370px]"><Image key={galleryImages[activeImageIndex].src} src={galleryImages[activeImageIndex].src} alt={galleryImages[activeImageIndex].alt} fill priority sizes="(max-width: 1023px) 100vw, 62vw" className="object-cover"/><div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#10251c]/65 via-transparent to-black/10"/><span className="absolute bottom-4 left-4 rounded-full border border-white/30 bg-[#14291f]/45 px-3 py-1.5 text-[10px] font-semibold tracking-[.1em] text-white backdrop-blur">{galleryImages[activeImageIndex].caption}</span><span className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-slate-700 shadow-sm">{String(activeImageIndex+1).padStart(2,"0")} / {String(galleryImages.length).padStart(2,"0")}</span></div>
-        <div className="flex min-w-0 flex-col gap-3"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.12em] text-slate-700">{viText("Campaign photos")}</p><p className="mt-1 text-xs text-slate-500">{viText("Select a photo to view it larger.")}</p></div><div className="flex gap-1.5"><Button type="button" variant="outline" size="icon" aria-label={viText("Previous campaign photo")} onClick={()=>moveGallery(-1)} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronLeft className="size-4"/></Button><Button type="button" variant="outline" size="icon" aria-label={viText("Next campaign photo")} onClick={()=>moveGallery(1)} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronRight className="size-4"/></Button></div></div><div className="grid flex-1 grid-cols-2 grid-rows-2 gap-2.5">{visibleGalleryImages.map(index=>{const photo=galleryImages[index];return <button type="button" key={photo.src} onClick={()=>setActiveImageIndex(index)} aria-label={`View ${photo.caption.toLowerCase()} photo`} aria-pressed={activeImageIndex===index} className={`group/photo relative min-h-[90px] overflow-hidden rounded-xl border bg-white text-left transition ${activeImageIndex===index?"border-emerald-700 ring-2 ring-emerald-700/20":"border-slate-200 hover:border-emerald-300"}`}><Image src={photo.src} alt="" fill sizes="(max-width: 1023px) 45vw, 20vw" className="object-cover transition duration-300 group-hover/photo:scale-105"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2.5 pb-2 pt-5 text-[9px] font-semibold tracking-wide text-white">{photo.caption}</span></button>})}</div></div>
+        <a href={galleryImages[safeActiveImageIndex].src} target="_blank" rel="noopener noreferrer" title="Bấm để xem ảnh gốc đầy đủ" className="relative block min-h-[290px] overflow-hidden rounded-xl bg-slate-200 sm:min-h-[370px]">{/* eslint-disable-next-line @next/next/no-img-element */}<img key={galleryImages[safeActiveImageIndex].src} src={galleryImages[safeActiveImageIndex].src} alt={galleryImages[safeActiveImageIndex].alt} onError={(e)=>{const fb=fallbackGallery[0].src;if(e.currentTarget.src!==fb)e.currentTarget.src=fb}} className="absolute inset-0 size-full object-cover"/><div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#10251c]/55 via-transparent to-black/10"/><span className="absolute bottom-4 left-4 rounded-full border border-white/30 bg-[#14291f]/55 px-3 py-1.5 text-[10px] font-semibold tracking-[.1em] text-white backdrop-blur">{galleryImages[safeActiveImageIndex].caption}</span><span className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-slate-700 shadow-sm">{String(safeActiveImageIndex+1).padStart(2,"0")} / {String(galleryImages.length).padStart(2,"0")}</span></a>
+        <div className="flex min-w-0 flex-col gap-3"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.12em] text-slate-700">{viText("Campaign photos")}</p><p className="mt-1 text-xs text-slate-500">{viText("Select a photo to view it larger.")}</p></div><div className="flex gap-1.5"><Button type="button" variant="outline" size="icon" aria-label={viText("Previous campaign photo")} onClick={()=>moveGallery(-1)} disabled={galleryImages.length<=1} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronLeft className="size-4"/></Button><Button type="button" variant="outline" size="icon" aria-label={viText("Next campaign photo")} onClick={()=>moveGallery(1)} disabled={galleryImages.length<=1} className="size-9 rounded-lg border-slate-200 bg-white"><ChevronRight className="size-4"/></Button></div></div><div className="grid flex-1 grid-cols-2 grid-rows-2 gap-2.5">{visibleGalleryImages.map(index=>{const photo=galleryImages[index];return <button type="button" key={`${photo.src}-${index}`} onClick={()=>setActiveImageIndex(index)} aria-label={`View ${photo.caption.toLowerCase()} photo`} aria-pressed={safeActiveImageIndex===index} className={`group/photo relative min-h-[96px] overflow-hidden rounded-xl border bg-slate-100 text-left transition ${safeActiveImageIndex===index?"border-emerald-700 ring-2 ring-emerald-700/20":"border-slate-200 hover:border-emerald-300"}`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={photo.src} alt="" onError={(e)=>{const fb=fallbackGallery[index%fallbackGallery.length].src;if(e.currentTarget.src!==fb)e.currentTarget.src=fb}} className="absolute inset-0 size-full object-cover transition duration-300 group-hover/photo:scale-105"/><span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2.5 pb-1.5 pt-4 text-[9px] font-semibold tracking-wide text-white">{photo.caption}</span></button>})}</div></div>
       </div>
     </section>
     {backendMode && resolvedCampaignId && <ProductMarketingVideo key={resolvedCampaignId} id={resolvedCampaignId} />}
@@ -557,7 +646,7 @@ function ResellerCampaignDetail({ campaignName: selectedCampaignName, campaignId
         </CardContent>
       </Card>
     )}
-    <div className="grid gap-4 lg:grid-cols-[1fr_0.8fr]"><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>Offer details</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2"><Detail label="Travel product" value={campaign.product}/><Detail label="Travel dates" value={campaign.dates}/><Detail label="Commission" value={`${campaign.commission} per confirmed booking`}/><Detail label="Category" value={campaign.category}/><div className="sm:col-span-2"><Detail label="What travelers can expect" value={description.expectations}/></div></CardContent></Card><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{participation?.status==="Active"?"Your campaign":"Participation terms"}</CardTitle><CardDescription>{participation?.status==="Active"?"Manage your promotion and performance.":participation?.status==="Pending"?"Your participation request is awaiting review.":"Before you request to join"}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm leading-6 text-slate-600"><p>Commissions apply to completed bookings attributed to your active referral link.</p><p>Use accurate product details in your recommendations. Cancelled bookings are not eligible.</p>{participation?.status==="Active"?<div className="flex flex-col gap-2 pt-2"><Link href="/reseller/tracking-links" className="inline-flex min-h-10 items-center justify-center rounded-md bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-900">Manage tracking links <ArrowRight className="ml-2 size-4"/></Link><Link href={`/reseller/campaign-content?campaign=${encodeURIComponent(campaign.name)}`} className="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-teal-900 hover:bg-slate-50">Get content <ArrowRight className="ml-2 size-4"/></Link><Link href="/reseller/analytics" className="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-teal-900 hover:bg-slate-50">View stats <ArrowRight className="ml-2 size-4"/></Link></div>:participation?.status==="Pending"?<div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="font-semibold text-amber-950">Pending approval</p><p className="mt-1 text-xs leading-5 text-amber-900/80">Your request was sent on {participation.joinedAt}. You cannot submit another request while it is under review.</p></div>:<Button className="mt-2 w-full bg-teal-800 hover:bg-teal-900" onClick={()=>void applyToCampaign()}>Apply to join campaign</Button>}</CardContent></Card></div>
+    <div className="grid gap-4 lg:grid-cols-[1fr_0.8fr]"><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>Offer details</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2"><Detail label="Travel product" value={campaign.product}/><Detail label="Travel dates" value={campaign.dates}/><Detail label="Commission" value={`${campaign.commission} per confirmed booking`}/><Detail label="Category" value={campaign.category}/><div className="sm:col-span-2"><Detail label="What travelers can expect" value={description.expectations}/></div></CardContent></Card><Card className="border-slate-200/80 shadow-sm"><CardHeader><CardTitle>{participation?.status==="Active"?"Your campaign":"Participation terms"}</CardTitle><CardDescription>{participation?.status==="Active"?"Manage your promotion and performance.":participation?.status==="Pending"?"Your participation request is awaiting review.":"Before you request to join"}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm leading-6 text-slate-600"><p>Commissions apply to completed bookings attributed to your active referral link.</p><p>Use accurate product details in your recommendations. Cancelled bookings are not eligible.</p>{participation?.status==="Active"?<div className="flex flex-col gap-2 pt-2"><Link href="/reseller/tracking-links" className="inline-flex min-h-10 items-center justify-center rounded-md bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-900">Manage tracking links <ArrowRight className="ml-2 size-4"/></Link><Link href={`/reseller/campaign-content?campaign=${encodeURIComponent(campaign.name)}`} className="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-teal-900 hover:bg-slate-50">Get content <ArrowRight className="ml-2 size-4"/></Link><Link href="/reseller/analytics" className="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-teal-900 hover:bg-slate-50">View stats <ArrowRight className="ml-2 size-4"/></Link></div>:participation?.status==="Pending"?<div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="font-semibold text-amber-950">Pending approval</p><p className="text-xs leading-5 text-amber-900/80">Your request was sent on {participation.joinedAt}. You cannot submit another request while it is under review.</p>{backendMode&&liveApplication?.applicationId&&<Button type="button" variant="outline" size="sm" disabled={withdrawing} onClick={()=>void withdrawApplication()} className="w-full border-rose-200 bg-white text-rose-700 hover:bg-rose-50 hover:text-rose-800">{withdrawing?"Đang hủy yêu cầu...":"Hủy yêu cầu tham gia"}</Button>}</div>:<Button className="mt-2 w-full bg-teal-800 hover:bg-teal-900" onClick={()=>void applyToCampaign()}>Apply to join campaign</Button>}</CardContent></Card></div>
   </div>
 }
 

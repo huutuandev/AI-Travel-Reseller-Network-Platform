@@ -142,6 +142,17 @@ async function uploadProductVideo(productId: string, videoId: string | undefined
   return envelope.data
 }
 
+export type UploadedProductImage = { url: string; fileName: string; contentType: string; size: number }
+
+export function resolveProductImageUrl(raw: string | null | undefined): string {
+  const value = String(raw ?? "").trim()
+  if (!value) return ""
+  if (value.startsWith("/api/v1/public/product-images/")) {
+    return `/api/backend${value}`
+  }
+  return value
+}
+
 export const merchantApi = {
   videoLibrary: () => authenticatedRequest<MerchantVideoLibrary>("/video-library"),
   productVideos: (id: string) => authenticatedRequest<ProductVideoList>(videoPath(id)),
@@ -162,6 +173,11 @@ export const merchantApi = {
   product: (id: string) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}`),
   createProduct: (data: unknown) => authenticatedRequest<unknown>("/products", body("POST", data)),
   updateProduct: (id: string, data: unknown) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}`, body("PUT", data)),
+  uploadProductImage: (file: File) => {
+    const data = new FormData()
+    data.append("file", file)
+    return authenticatedRequest<UploadedProductImage>("/products/images", { method: "POST", body: data })
+  },
   setProductAvailability: (id: string, availabilityStatus: string) => authenticatedRequest<unknown>(`/products/${encodeURIComponent(id)}/availability`, body("PATCH", { availabilityStatus })),
   campaigns: (p: Record<string, string | number | undefined> = {}) => authenticatedRequest<unknown>(`/campaigns${qs(p)}`),
   campaignVideos: (campaignId: string) => authenticatedRequest<unknown>(`/campaigns/${encodeURIComponent(campaignId)}/videos`),

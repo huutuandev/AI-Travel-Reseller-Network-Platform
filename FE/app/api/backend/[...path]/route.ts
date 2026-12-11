@@ -2,7 +2,7 @@ const configuredBackendUrl = (process.env.BACKEND_API_BASE_URL || process.env.BA
 const backendUrls = configuredBackendUrl
   ? [configuredBackendUrl.replace(/\/$/, "")]
   : ["http://localhost:8080", "http://backend:8080"]
-const allowedPrefixes = ["api/v1/auth", "api/v1/merchant", "api/v1/admin", "api/v1/reseller", "api/v1/public/tracking-links"]
+const allowedPrefixes = ["api/v1/auth", "api/v1/merchant", "api/v1/admin", "api/v1/reseller", "api/v1/public/tracking-links", "api/v1/public/product-images"]
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params

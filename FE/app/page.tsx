@@ -1,5 +1,6 @@
 import { viText } from "@/lib/ui-text"
 import { TikTokOAuthCallback } from "@/components/tiktok-oauth-callback"
+import { HomeNavActions } from "@/components/home-nav-actions"
 import Link from "next/link"
 import { ArrowRight, ArrowUpRight, BarChart3, Bot, Check, Compass, Link2, MousePointer2, ShieldCheck, Sparkles, Store, Users, Wallet } from "lucide-react"
 
@@ -21,7 +22,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight"><span className="flex size-9 items-center justify-center rounded-xl bg-teal-700 text-white"><Compass className="size-5" /></span>{viText("Wayfarer")} <span className="font-normal text-slate-500">{viText("Network")}</span></Link>
         <div className="hidden items-center gap-8 text-sm text-slate-600 md:flex"><a href="#platform" className="hover:text-teal-800">{viText("Platform")}</a><a href="#how-it-works" className="hover:text-teal-800">{viText("How it works")}</a><a href="#partners" className="hover:text-teal-800">{viText("For travel teams")}</a></div>
-        <div className="flex items-center gap-3"><Link href="/storefront" className="hidden px-3 py-2 text-sm font-medium text-slate-700 sm:inline-flex">{viText("Preview storefront")}</Link><Link href="/login" className="hidden px-3 py-2 text-sm font-medium text-slate-700 sm:inline-flex">{viText("Sign in")}</Link><Link href="/signup" className="inline-flex items-center gap-2 rounded-full bg-teal-800 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-900">{viText("Get started")} <ArrowRight className="size-4" /></Link></div>
+        <HomeNavActions />
       </nav>
 
       <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 sm:px-8 md:grid-cols-[1fr_0.94fr] md:gap-8 md:pb-28 md:pt-20">

@@ -1,7 +1,7 @@
 "use client"
 
 import { viText } from "@/lib/ui-text"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Bell, CheckCheck, ChevronDown, UserRound } from "lucide-react"
@@ -23,6 +23,7 @@ const roleLabels: Record<UserRole, string> = {
 
 export function RoleWorkspace({ role, children }: { role: UserRole | "any"; children: React.ReactNode }) {
   const router = useRouter()
+  const isLoggingOut = useRef(false)
   const [notifications, setNotifications] = useState([
     { title: "Đơn đặt dịch vụ mới được ghi nhận", text: "Một đơn đặt dịch vụ được ghi nhận qua liên kết cộng tác viên.", time: "12 phút trước", unread: true },
     { title: "Có yêu cầu tham gia chiến dịch", text: "Một cộng tác viên đã gửi yêu cầu tham gia chiến dịch.", time: "Hôm qua", unread: true },
@@ -34,6 +35,7 @@ export function RoleWorkspace({ role, children }: { role: UserRole | "any"; chil
   useEffect(() => {
     if (sessionSnapshot === "__hydrating__") return
     if (!session) {
+      if (isLoggingOut.current) return
       router.replace("/login")
       return
     }
@@ -41,9 +43,10 @@ export function RoleWorkspace({ role, children }: { role: UserRole | "any"; chil
   }, [role, router, session, sessionSnapshot])
 
   function logout() {
+    isLoggingOut.current = true
     if (session?.authMode === "backend") void logoutBackendSession()
     clearDemoSession()
-    router.replace("/login")
+    router.replace("/")
   }
 
   if (sessionSnapshot === "__hydrating__" || !session || (role !== "any" && session.role !== role)) return <div className="flex min-h-screen items-center justify-center bg-[#f7f9f5] text-sm text-slate-500">{viText("Đang mở không gian làm việc…")}</div>
